@@ -9,6 +9,7 @@ internal static class HotReloadTests
 	{
 		TestLobby();
 		TestRosterChecks();
+		TestChosenHost();
 		TestLootboxes();
 		TestControlWindow();
 		TestValidity();
@@ -84,6 +85,28 @@ internal static class HotReloadTests
 		restored.Restore(saved);
 		Assert(restored.GetTeamSlots(LobbyTeam.Amber).Count(m => m != null) == 3, "Invalid rows move to free ones");
 		Assert(restored.Settings.Mayhem == MayhemPolicy.Defaults, "Unknown Mayhem controls are ignored, new ones use defaults");
+	}
+
+	private static void TestChosenHost()
+	{
+		static bool Hosts(LobbyState state, int slot) => state.IsHost(slot, _ => false);
+		var state = new LobbyState();
+		state.AddOrUpdateMember(0, 1000, "Ana", false, 1);
+		state.AddOrUpdateMember(1, 1001, "Ben", false, 2);
+		Assert(state.TryHandOverHost("Ben", _ => false, out string message), message);
+		var restored = Reload(state);
+		Assert(Hosts(restored, 1) && !Hosts(restored, 0), "Chosen host survives");
+		restored.RemoveMember(1);
+		Assert(Hosts(restored, 0), "A restored choice still ends when the player leaves");
+
+		// The reload lands between a map change and the host's return.
+		state.SaveRoster();
+		state.ClearAll(keepRoster: true);
+		restored = Reload(state);
+		restored.AddOrUpdateMember(3, 1000, "Ana", false, 3);
+		restored.AddOrUpdateMember(4, 1001, "Ben", false, 4);
+		Assert(Hosts(restored, 4), "Chosen host survives while returning");
+		Assert(HotReload.Decode("{}").Lobby.ChosenHost == 0, "Older snapshots have no chosen host");
 	}
 
 	private static void TestLootboxes()

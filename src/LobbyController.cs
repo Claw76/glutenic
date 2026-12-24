@@ -239,10 +239,10 @@ public sealed class LobbyController
 		if (!_enabled)
 			return;
 
-		bool reload = !args.IsMapChange && !Server.IsChangingLevel
-			&& _state.ShouldReloadAfterDisconnect(args.Slot);
+		bool mapChange = args.IsMapChange || Server.IsChangingLevel;
+		bool reload = !mapChange && _state.ShouldReloadAfterDisconnect(args.Slot);
 		_ui.ForgetSlot(args.Slot);
-		if (_state.RemoveMember(args.Slot) && _state.Phase == LobbyPhase.Lobby)
+		if (_state.RemoveMember(args.Slot, mapChange) && _state.Phase == LobbyPhase.Lobby)
 			RefreshAllUi();
 		if (reload)
 			ReloadLobby("Last player disconnected");
@@ -546,7 +546,7 @@ public sealed class LobbyController
 	public void HandleHelp(Caller caller)
 	{
 		caller.Reply("[Lobby] Commands: /amber, /sapphire, /spec, /unassign, /hero <name|random>, /heroes, /mayhem, /lobby");
-		caller.Reply("[Lobby] Lobby host: /start, /rematch, /randomize, /swap, /shuffle");
+		caller.Reply("[Lobby] Lobby host: /start, /rematch, /randomize, /swap, /shuffle, /host <player name or #slot>");
 		caller.Reply("[Lobby] Spectating a match? Use /amber <hero> or /sapphire <hero> to join.");
 		caller.Reply("[Lobby] License and source code: /source");
 		if (caller.HasPermission(VariantConfigPermission))
@@ -628,6 +628,29 @@ public sealed class LobbyController
 		string? host = _state.Members.FirstOrDefault(m => IsHost(m.Slot))?.Name;
 		caller.Reply($"[Lobby] Only the lobby host can do that{(host == null ? "" : $": ask {host}")}.");
 		return false;
+	}
+
+	/// <summary>Without a name, says who the host is. Works during a match too, because the host can end it.</summary>
+	public void HandleHost(Caller caller, string query)
+	{
+		if (!CheckEnabled(caller))
+			return;
+		if (string.IsNullOrWhiteSpace(query))
+		{
+			caller.Reply($"[Lobby] {_state.DescribeHost(IsMatchAdmin)} Hand over with /host <player name or #slot>.");
+			return;
+		}
+		if (!CheckHost(caller))
+			return;
+		if (!_state.TryHandOverHost(query, IsMatchAdmin, out string message))
+		{
+			caller.Reply($"[Lobby] {message}");
+			return;
+		}
+		Chat.PrintToChatAll($"[Lobby] {caller.Name}: {message}");
+		Console.WriteLine($"[BrawlLobby] {caller.Name}: {message}");
+		if (_state.Phase == LobbyPhase.Lobby)
+			RefreshAllUi();
 	}
 
 	private bool Transition(LobbyEvent evt)

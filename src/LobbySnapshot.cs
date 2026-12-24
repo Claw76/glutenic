@@ -17,6 +17,7 @@ internal sealed class SavedLobby
 	public LobbyPhase Phase { get; set; }
 	public List<SavedMember> Members { get; set; } = [];
 	public List<SavedMember> Returning { get; set; } = [];
+	public ulong ChosenHost { get; set; }
 }
 
 internal sealed class SavedMember
@@ -56,6 +57,7 @@ public sealed partial class LobbyState
 		SapphireMayhem = _sapphire,
 		Phase = Phase,
 		Members = _members.Values.Select(Save).ToList(),
+		ChosenHost = _chosenHost,
 		Returning = _returning.Values.Select(Save).ToList(),
 	};
 
@@ -77,6 +79,7 @@ public sealed partial class LobbyState
 		Phase = saved.Phase;
 
 		ClearAll();
+		_chosenHost = saved.ChosenHost;
 		foreach (var member in saved.Members)
 		{
 			_members[member.Slot] = Load(member);

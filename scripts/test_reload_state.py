@@ -132,6 +132,8 @@ def check_normal(name: str) -> None:
     lobby = before["saved"]["Lobby"]
     if not (lobby["Mayhem"] and lobby["Lootboxes"] and lobby["CcProtection"]):
         raise SystemExit(f"Lobby setup failed: {lobby}")
+    expect(name, "dw_host", "no lobby host yet")
+    expect(name, f"dw_host #{lobby['Members'][0]['Slot']}", "Bots cannot be the lobby host")
     reload(new)
     same("lobby settings and roster", before, state(name), "new")
 

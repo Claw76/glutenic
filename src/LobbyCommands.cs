@@ -82,6 +82,9 @@ public sealed partial class Plugin
 	[Command("rematch", "end", "endgame", "resetlobby", Description = "End the match and return everyone to the Custom Match lobby")]
 	public void CmdRematch(Caller caller) => _lobby.HandleRematch(caller);
 
+	[Command("host", Description = "Show the lobby host, or hand the role over (/host <player name or #slot>)")]
+	public void CmdHost(Caller caller, params string[] player) => _lobby.HandleHost(caller, string.Join(' ', player));
+
 	[Command("variants", "brawlmode", Permission = LobbyController.VariantConfigPermission, Description = "Admin: set team item variants (/variants <default|corrupted|enhanced|vanilla> or <amber|sapphire> <variant>)")]
 	public void CmdVariants(Caller caller, params string[] args) => _lobby.Settings.ItemVariants(caller, args);
 

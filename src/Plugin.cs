@@ -1,7 +1,7 @@
 using DeadworksManaged.Api;
 
 [DeclarePermission(LobbyController.LootboxConfigPermission, Description = "Configure Lootboxes mode, item pool and box layout in the pre-match lobby.")]
-[DeclarePermission(LobbyController.MatchControlPermission, Description = "Start and end matches and rearrange teams. Without a connected admin, the player who joined first can do this too.")]
+[DeclarePermission(LobbyController.MatchControlPermission, Description = "Start and end matches and rearrange teams. Without a connected admin, the lobby host can do this too.")]
 public sealed partial class Plugin : DeadworksPluginBase
 {
 	public override string Name => "Glutenic Custom Matches";

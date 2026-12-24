@@ -322,7 +322,11 @@ public sealed partial class LobbyState
 			return false;
 		Phase = phase;
 		if (Phase == LobbyPhase.InMatch)
+		{
 			_returning.Clear();
+			if (!_members.Values.Any(IsChosenHost))
+				_chosenHost = 0;
+		}
 		return true;
 	}
 
@@ -334,22 +338,27 @@ public sealed partial class LobbyState
 		foreach (var member in Members)
 			if (!member.IsBot && member.SteamId != 0)
 				_returning[member.SteamId] = member;
+		if (!_returning.ContainsKey(_chosenHost))
+			_chosenHost = 0;
 	}
 
 	public void ClearAll(bool keepRoster = false)
 	{
 		_members.Clear();
-		if (!keepRoster)
-			_returning.Clear();
+		if (keepRoster)
+			return;
+		_returning.Clear();
+		_chosenHost = 0;
 	}
 
 	/// <summary>
 	/// Whether a player may start, end and rearrange matches. Without a connected admin,
-	/// this is the player who joined first, so a server works before its owner sets up admins.
+	/// this is the player chosen with /host, or else the one who joined first, so a server works
+	/// before its owner sets up admins.
 	/// </summary>
 	public bool IsHost(int slot, Func<int, bool> isAdmin) =>
-		_members.Values.Any(m => !m.IsBot && isAdmin(m.Slot)) ? GetMember(slot) is { IsBot: false } && isAdmin(slot)
-		: _members.Values.Where(m => !m.IsBot).OrderBy(m => m.ConnectedAtTicks).ThenBy(m => m.Slot).FirstOrDefault()?.Slot == slot;
+		HasAdmin(isAdmin) ? GetMember(slot) is { IsBot: false } && isAdmin(slot)
+		: _members.Values.Where(m => !m.IsBot).OrderByDescending(IsChosenHost).ThenBy(m => m.ConnectedAtTicks).ThenBy(m => m.Slot).FirstOrDefault()?.Slot == slot;
 
 	public LobbyMember? GetMember(int slot) => _members.GetValueOrDefault(slot);
 
@@ -382,10 +391,13 @@ public sealed partial class LobbyState
 		return member;
 	}
 
-	public bool RemoveMember(int slot)
+	/// <param name="mapChange">The player is expected back, so a chosen host stays chosen.</param>
+	public bool RemoveMember(int slot, bool mapChange = false)
 	{
-		if (!_members.Remove(slot))
+		if (!_members.Remove(slot, out var removed))
 			return false;
+		if (!mapChange && IsChosenHost(removed))
+			_chosenHost = 0;
 		foreach (var viewer in Members)
 			if (viewer.MayhemTarget == $"#{slot}")
 				viewer.MayhemTarget = "all";
