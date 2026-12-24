@@ -70,6 +70,11 @@ description = "Hot-reload running bot matches in isolated offline Deadworks serv
 depends = ["sdk"]
 run = "python3 -B scripts/test_reload_state.py"
 
+[tasks.test-empty-match]
+description = "Check in isolated offline servers how long a match waits for its last player"
+depends = ["sdk"]
+run = "python3 -B scripts/test_empty_match.py"
+
 [tasks.stage-harbor]
 description = "Verify, extract (without running installers) and stage pinned dl_harbor.vpk"
 run = "python3 scripts/stage_harbor.py"

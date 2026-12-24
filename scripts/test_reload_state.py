@@ -171,7 +171,7 @@ def check_normal(name: str) -> None:
     print("PASS one map load, no gameplay errors")
 
 
-if __name__ == "__main__":
+def build() -> None:
     subprocess.run(
         ["dotnet", "build", PROBE, "-c", "Release", "-p:DefineConstants=NEW_BUILD"],
         check=True,
@@ -179,6 +179,10 @@ if __name__ == "__main__":
     NEW.parent.mkdir(exist_ok=True)
     NEW.write_bytes((PROBE / "bin/Release/net10.0/ReloadProbe.dll").read_bytes())
     subprocess.run(["dotnet", "build", PROBE, "-c", "Release"], check=True)
+
+
+if __name__ == "__main__":
+    build()
 
     def run(scenario: tuple[Callable[[str], None], str]) -> None:
         check, brawl = scenario
