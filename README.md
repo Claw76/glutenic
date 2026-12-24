@@ -1,0 +1,151 @@
+<img src="assets/icon.svg" width="64" height="64" alt="">
+
+# Glutenic
+
+Custom Deadlock matches: Street Brawl with item variants, Lootboxes, Total Mayhem and more. The server is a [Deadworks](https://deadworks.net) plugin. Players join with the Glutenic Launcher and a `GLTN-` invite.
+
+Free software under the [AGPL-3.0](LICENSE) with [exceptions and notices](NOTICE.md). Not affiliated with Valve. No game files are included.
+
+<a href="https://0rwx.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/ai-w-dark.svg"><img src="assets/ai-w-light.svg" width="64" height="64" alt="AI:W"></picture></a>
+
+Made in [AI:W](https://0rwx.com/) collaboration: AI has read and write access to this project.
+
+- **Play:** get the launcher from the releases page, paste the invite and click **Launch & Join**.
+- **Host on Windows:** see [below](#host-on-windows). Not tested on a real Windows PC yet.
+- **Host on Linux or develop:** see [below](#host-on-linux).
+
+Compatibility pins live in [compat.json](compat.json): Deadlock build 6950, the Deadworks v0.6.9 release image digest, bootstrap v9, OpenTunnel commit and launcher version. The server and SDK use the same release image.
+
+**Christmas Broker** defaults on. Admins can toggle it with the sidebar or `/christmas` before starting. Valve controls offers, stock and mode restrictions. Broker grants retain their native flags regardless of team variant.
+
+## Host on Windows
+
+You need a separate copy of Deadlock for the server, so that your own game stays unchanged.
+
+1. Copy your `Deadlock` folder from Steam, about 40 GB. Below, "the server folder" is the copy.
+   It contains the `game` folder.
+2. Unpack [Deadworks](https://github.com/Deadworks-net/deadworks/releases) into it. Use the
+   version named in `deadworks_version` in `compat.json` in the source code.
+3. Unpack `glutenic-server-windows-x86_64.zip` into it.
+4. Edit `game\citadel\gameinfo.gi` in the server folder. The server needs three changes:
+
+   - In `SearchPaths`, above the line `Game citadel`, add:
+
+     ```
+     Game        citadel/deadworks_mods
+     Mod         citadel
+     Write       citadel
+     addonroot   citadel/deadworks_addons
+     ```
+
+   - In `NetworkSystem`, add `CreateListenSocketP2P 2`.
+   - In `ConVars`, add `"net_p2p_listen_dedicated" "1"`.
+
+5. Open a terminal in the server folder and start the server:
+
+   ```
+   $env:STREET_BRAWL = "1"
+   .\glutenic-host.exe run --server . -- -dedicated -console -dev -insecure -allow_no_lobby_connect -usercon +hostname "My server" +map dl_midtown
+   ```
+
+6. When the map has loaded, type `dw_invite` in the server console. Send the `GLTN-` invite to
+   your friends. They need the Glutenic Launcher.
+
+Players connect through Steam's network and OpenTunnel, so you do not open a port.
+
+- **Admins:** without a connected admin, the player who joined first starts and ends matches. To
+  change settings, give yourself the permission `brawl.variants.configure` in
+  `game\bin\win64\configs\permissions`.
+- **Password:** add `+sv_password <password>`. The launcher asks players for it.
+- **Keep** `game\bin\win64\configs\opentunnel`. It holds the keys of your invite.
+- **After a game update,** wait for a Glutenic release for that build.
+- If you change Glutenic, you must offer players your source code. See [NOTICE.md](NOTICE.md).
+
+## Host on Linux
+
+Our host runs Deadworks under Wine in rootless Podman. Install mise, Podman, Python 3, curl, Node and Rust with `cargo-xwin`, then:
+
+```sh
+mise trust
+mise install
+mise run game                 # stage ~40 GB from the local Steam library (once per game update)
+mise run opentunnel           # build opentunnel.exe (once)
+mise run check                # C#, Rust, Python, client script and repo gates
+mise run brawl                # build + check + deploy + start Street Brawl with team variants
+mise run status               # health check
+mise run join                 # print the invite
+```
+
+`mise run game` checks Steam depot IDs against GameTracking, skips unlisted files, restores the stock `gameinfo.gi` in the copy, and mounts the game read-only. Set `DEADLOCK_DIR` to the Steam `Deadlock` directory for another library. Treat `.local/` as generated/runtime state; it is ignored by git and preserved across rebuilds.
+
+Players connect over Steam's relay network, so no port needs forwarding. Run `mise run stop` before restarting. `mise run deploy` is refused unless the server is stopped, or has 0 humans, 0 bots and is hibernating.
+
+The invite stays the same after a restart, as long as `.local/configs/opentunnel` exists. Anyone who has it can join. To require a password, write one to `.local/password` and restart; the launcher asks players for it.
+
+### Change the plugin during a match
+
+Edit files in `src/`, then run `mise run hot-reload`. It runs the C# tests and swaps the plugin while the match keeps running. Teams, settings, Mayhem overrides, open lobby panels, item variants, crowd control protection and Lootbox offers carry over; the map, heroes, items and souls stay in the engine. If the new plugin fails to load, the previous one goes back automatically.
+
+- The running plugin must already support this. Install the first supporting version with `mise run stop` and `mise run brawl`.
+- The command refuses while a map loads or a match is starting. Retry a few seconds later.
+- It also refuses during a match if `HotReload.Schema` changed. Deploy that version on an empty server.
+- Changes to item data (`CorruptedContent.cs`), `scripts/lootbox_shop.js` or maps still need a restart.
+- A snapshot lives only in server memory, so it does not survive a server restart or crash.
+
+## Joining with the launcher
+
+```sh
+mise run release              # Linux launcher
+mise run launcher-windows     # Windows launcher (not tested on Windows yet)
+mise run launcher-test        # rustfmt + clippy + cargo test
+```
+
+One launcher works with every server. It downloads the server's recipe, a list of changes to game data, applies it to the player's own game files, installs the result under `citadel/glutenic_mod` and starts Deadlock through Steam. It asks before it trusts a new server. See the [launcher README](launcher/README.md). No real client has joined this way yet.
+
+The installed pack also loads when Deadlock is started from Steam. **Restore Vanilla** removes it.
+
+If Deadlock is already open, paste the invite and wait for **Reconnect ready**, then click **Play → Reconnect Glutenic** in Deadlock. The same tile rejoins after leaving a server. If the server has a password, enter it and click **Launch & Join** to update the tile. If the launcher requests a restart, close Deadlock first. The launcher checks files on disk and cannot tell what the game has loaded.
+
+The address and password are stored in `citadel/cfg/glutenic_reconnect.cfg`. Keep this file private. **Restore Vanilla** removes it.
+
+## Street Brawl rules and safety
+
+- Keep `citadel_gamemode_streetbrawl_enabled` **false**. Enabling that replicated ConVar crashed both server startup and remote clients on build 6913. It has not been retested on the pinned build. The plugin selects Street Brawl through `CCitadelGameRules.m_eGameMode` when entering `WaitingForPlayersToJoin`.
+- Street Brawl VData overrides must load from the startup VPK (`citadel/glutenic_mod` via `gameinfo.gi`). Runtime FastDL/addonroot mounts happen after VData indexing and do not override abilities/generic data.
+- The lobby holds clients in `PreGameWait`, exposes server-driven Custom Match UI plus chat commands, uses Deadlock's native hero selector (hiding the custom panel first and reopening it after the pick), and allows duplicate heroes via `citadel_allow_duplicate_heroes=true`.
+- Only the lobby host can start, end, swap, shuffle or randomize a match. Hosts are the connected admins, who have the permission `brawl.match.control` or `brawl.variants.configure`. Without one, it is the player who joined first. Settings always need an admin.
+- Lootboxes mode (Normal rules) replaces the shop contents with tier-priced boxes. Admins configure it with `/lootboxes` or the lobby controls. The server reads item names and descriptions from its own game files at startup. Open the shop with the usual key. For an imbue, choose a compatible ability or use `/lootbox take <1-4>`. Press Esc or Close to leave without buying. Reopen the shop to resume a pending draw, including after reconnecting.
+- Corrupted/Enhanced flags are applied through `DraftVariants` and the network-state-changing accessor. Synthetic Corrupted variants for T1/T2/T5 are server-side content work-in-progress; client tooltip/effect verification still needs real-client playtesting.
+- The native draft-option panel only renders the Enhanced indicator, not the corrupted icon frame. The client bootstrap registers a layout-less `sb_draft_variants` panel; the server sends each player's team variant there and the bootstrap overlays the native corrupted item frame on main and bonus draft icons for Corrupted teams.
+
+## Playtest checklist
+
+1. On host: `mise run brawl`, then `mise run status`. Confirm that it shows the expected humans and bots and the map `dl_midtown`.
+2. Share the launcher and the `mise run join` invite.
+3. In the launcher: paste invite → Trust & Continue → Launch & Join. Confirm the lobby UI opens, team/hero changes persist, and **Change Hero** opens Deadlock's native selector and returns to the lobby after a pick.
+4. Check Alt+Tab, reconnect during lobby and during a live match, `/end` → rematch reset, round 2 drafts, rerolls/bonus items, and one player per team before widening item edits.
+5. Compare server logs against each client's main/bonus cards, inventory, imbuements and actual effects. Keep `citadel_gamemode_streetbrawl_enabled=false` and use `mise run check` before every deploy.
+
+Useful commands:
+
+```sh
+mise run status
+mise run join
+mise run test                  # C# variant + lobby state/UI tests
+mise run check                 # full pre-deploy gate (also required by deploy)
+mise run release               # Linux launcher
+mise run launcher              # debug launcher with Rune headless tooling
+mise run launcher-windows      # cross-compile Windows launcher (not runtime-tested here)
+mise run hot-reload            # C# tests + plugin swap that keeps the running match
+mise run test-hot-reload       # the same swap against bot matches in isolated servers
+mise run deploy                # check + plugin copy; refused while the server is in use
+mise run console dw_plugin list
+mise run console citadel_gamemode_streetbrawl_enabled
+mise run stop
+```
+
+## Current limitations
+
+- Live client verification is still required for native hero selection, Alt+Tab, reconnect continuity and full rematch state. Check that the replacement shop appears immediately, Esc and Close release the cursor before any purchase, imbue buttons work and pending offers survive reconnect. Automated tests cover lobby and lootbox state, UI messages, client script dispatch, invite examples and launch/restore flows; `mise run test-lootboxes` covers the offline engine hooks.
+- Launcher updates work only in release builds. There is no release yet, so the update has not run against GitHub or on Windows.
+- No game files, credentials, `.local/` state or generated caches belong in git.

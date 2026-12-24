@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+# Pin updated in compat.json; take the SDK and the Wine server from the same image.
+image=$(python3 scripts/compat.py deadworks_image)
+root=$PWD/.local
+name=glutenic-brawl
+mkdir -p "$root"
+chmod 700 "$root"
+case "$1" in
+  sdk)
+    if [[ ! -f $root/sdk/.image || $(<"$root/sdk/.image") != "$image" ]]; then
+      mkdir -p "$root/sdk"
+      podman run --rm --entrypoint bash -v "$root/sdk:/sdk:Z" "$image" \
+          -c 'cp /opt/deadworks/game/bin/win64/managed/*.{dll,xml} /sdk/'
+      echo "$image" > "$root/sdk/.image"
+    fi
+    ;;
+  deploy)
+    python3 scripts/status.py --require-idle ||
+      { echo "Deploy blocked: use mise run hot-reload to update the plugin during a match." >&2; exit 1; }
+    mkdir -p "$root/plugins"
+    for dll in ZstdSharp Glutenic.Content StreetBrawl; do
+      cp "src/bin/Release/net10.0/$dll.dll" "$root/plugins/.staged"
+      mv "$root/plugins/.staged" "$root/plugins/$dll.dll"
+    done
+    ;;
+  content)
+    # Build item data from the plugins in a folder: scripts/host content <plugins> <output>
+    dotnet host/bin/Release/net10.0/glutenic-host.dll build \
+      --game "$root/game/game/citadel" --plugins "$2" --sdk "$root/sdk" --out "$3"
+    ;;
+  approve)
+    # Allow a new plugin build on the running server: scripts/host approve <plugins> <started content>
+    dotnet host/bin/Release/net10.0/glutenic-host.dll approve \
+      --game "$root/game/game/citadel" --plugins "$2" --sdk "$root/sdk" --started "$3"
+    ;;
+  join)
+    reply=$(bash scripts/host console dw_invite)
+    grep -oE 'GLTN(-[A-Z2-7]{4}){3}-[A-Z2-7]' <<< "$reply" ||
+      { grep -oE '\[Join\].*' <<< "$reply" >&2 || echo "Invite unavailable" >&2; exit 1; }
+    ;;
+  console)
+    shift
+    if [[ $# -eq 0 ]]; then
+      echo "Usage: scripts/host console <command> [args...]" >&2
+      exit 2
+    fi
+    output=$(timeout 20 podman exec "$name" console "$@" 2>&1 | tr -d '\r') ||
+      { echo "Console command failed" >&2; exit 1; }
+    [[ -n $output ]] || { echo "Console command returned no output" >&2; exit 1; }
+    printf '%s\n' "$output"
+    ;;
+  stop)
+    if systemctl --user is-active --quiet "$name.service"; then
+      systemctl --user stop "$name.service"
+    fi
+    if podman container exists "$name"; then
+      podman stop -t 15 "$name"
+      podman rm "$name"
+    fi
+    ;;
+  start)
+    if [[ $(podman inspect --type container -f '{{.State.Running}}' "$name" 2>/dev/null || true) == true ]]; then
+      echo "Server already running. Run mise run stop before restarting." >&2
+      exit 1
+    fi
+    if systemctl --user is-active --quiet "$name.service" ||
+      [[ $(podman inspect --type container -f '{{.State.Status}}' "$name" 2>/dev/null || true) == exited ]]; then
+      bash scripts/host stop
+    fi
+    # Here rather than in launch, because the systemd unit does not have dotnet in its PATH.
+    bash scripts/host content "$root/plugins" "$root/content"
+    systemd-run --user --unit="$name" --collect --service-type=oneshot \
+      --property=RemainAfterExit=yes --property=TimeoutStartSec=180 \
+      --property="ExecStop=/usr/bin/podman stop -t 15 $name" \
+      --working-directory="$PWD" --setenv="BRAWL_VARIANTS=${BRAWL_VARIANTS:-0}" \
+      --setenv="STREET_BRAWL=${STREET_BRAWL:-0}" --setenv="BRAWL_LOBBY=${BRAWL_LOBBY:-}" \
+      /usr/bin/bash scripts/host launch ||
+      { echo "Check journalctl --user -u $name.service -n 30" >&2; exit 1; }
+    echo "Server started. Run mise run join for the invite."
+    ;;
+  launch)
+    [[ -f $root/game/.ready ]] || { echo "Run mise run game first" >&2; exit 1; }
+    mkdir -p "$root"/{steam/home,data/home,data/wineprefix,configs,logs,maps}
+    cp server/* "$root/configs/"
+
+    [[ -f $root/opentunnel/opentunnel.exe ]] || { echo "Run mise run opentunnel first" >&2; exit 1; }
+    [[ -s $root/content/pak01_dir.vpk ]] || { echo "Start the server with scripts/host start" >&2; exit 1; }
+    mkdir -p "$root/data/server/game/citadel/deadworks_mods" "$root/data/server/game/citadel/deadworks_addons"
+    python3 scripts/stage_gameinfo.py "$root/game/game/citadel/gameinfo.gi" \
+      "$root/data/server/game/citadel/gameinfo.gi"
+
+    # Optional. The launcher asks players for it.
+    export SERVER_PASSWORD=""
+    [[ ! -f $root/password ]] || SERVER_PASSWORD=$(<"$root/password")
+    server_name="Glutenic Custom Match"
+    if [[ ${STREET_BRAWL:-0} == 1 ]]; then
+      server_name="Glutenic Street Brawl"
+    fi
+    podman run -d --name "$name" --userns=keep-id:uid=1000,gid=1000 --user 1000:1000 \
+      --stop-timeout 15 --log-opt max-size=20mb \
+      -e SERVER_PASSWORD -e SERVER_NAME="$server_name" -e SERVER_MAP=dl_midtown \
+      -e DEADWORKS_VERSION=image -e AUTO_UPDATE=0 -e BRAWL_VARIANTS="${BRAWL_VARIANTS:-0}" \
+      -e STREET_BRAWL="${STREET_BRAWL:-0}" -e BRAWL_LOBBY="${BRAWL_LOBBY:-}" \
+      -e 'GLUTENIC_TUNNEL=Z:\opentunnel.exe' \
+      -v "$root/opentunnel/opentunnel.exe:/opentunnel.exe:ro,Z" \
+      -v "$root/steam:/steam:Z" -v "$root/game:/steam/game:ro,Z" \
+      -v "$root/data:/data:Z" -v "$root/plugins:/plugins:Z" \
+      -v "$root/configs:/configs:Z" -v "$root/maps:/maps:Z" -v "$root/logs:/logs:Z" \
+      -v "$root/content:/data/server/game/citadel/deadworks_mods:ro,Z" \
+      "$image"
+    ready=0
+    while IFS= read -r line; do
+      if [[ $line == *"Host activate: Loading (dl_midtown)"* ]]; then
+        ready=1
+        break
+      fi
+    done < <(timeout 120 podman logs -f "$name" 2>&1)
+    [[ $ready == 1 ]] || { echo "Map activation failed; check podman logs $name" >&2; exit 1; }
+    podman exec "$name" console citadel_gamemode_streetbrawl_enabled | grep -F '= false'
+    ;;
+  *)
+    echo "Unknown host action: ${1:-}" >&2
+    exit 2
+    ;;
+esac

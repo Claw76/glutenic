@@ -1,0 +1,64 @@
+{
+  "format": 1,
+  "game_build": 1,
+  "files": {},
+  "data": {
+    "scripts/abilities.vdata_c": {
+      "source_sha256": "32a833c128a348d97f32e03769352226568d4fb6bd135525d8bd3c3df080fbed",
+      "merged_sha256": "172d539fb91e0b8034fbb0adbf20b1de2275094ebc8fed2a6947de641217b766",
+      "ops": [
+        {
+          "op": "copy",
+          "from": "/upgrade_old",
+          "path": "/upgrade_new"
+        },
+        {
+          "op": "set",
+          "path": "/upgrade_new/m_mapAbilityProperties/BonusHealth/m_strValue",
+          "value": "500"
+        },
+        {
+          "op": "set",
+          "path": "/upgrade_new/m_mapAbilityProperties/Speed/m_strValue",
+          "value": 3
+        },
+        {
+          "op": "set",
+          "path": "/upgrade_new/floats/1",
+          "value": 0.1
+        },
+        {
+          "op": "set",
+          "path": "/upgrade_new/unused/3",
+          "value": -9
+        },
+        {
+          "op": "remove",
+          "path": "/upgrade_new/unused/0"
+        },
+        {
+          "op": "remove",
+          "path": "/upgrade_old/unused"
+        },
+        {
+          "op": "set",
+          "path": "/a~1b~0c",
+          "value": 2.5
+        },
+        {
+          "op": "set",
+          "path": "/added",
+          "value": [
+            {
+              "näme": "Ünïcode"
+            },
+            1,
+            0.0,
+            null,
+            true
+          ]
+        }
+      ]
+    }
+  }
+}

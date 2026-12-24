@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Static repository gates that do not need Podman, a game client or a network."""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def fail(message: str) -> None:
+    print(f"check_repo: {message}", file=sys.stderr)
+    raise SystemExit(1)
+
+
+def git(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=False)
+
+
+def main() -> int:
+    compat = json.loads((ROOT / "compat.json").read_text(encoding="utf-8"))
+    required = {
+        "deadlock_build",
+        "deadworks_version",
+        "deadworks_image",
+        "bootstrap_version",
+        "bootstrap_sha256",
+        "opentunnel_commit",
+        "launcher_version",
+    }
+    missing = sorted(required - set(compat))
+    if missing:
+        fail(f"compat.json missing fields: {', '.join(missing)}")
+    if not re.fullmatch(
+        r"ghcr\.io/deadworks-net/deadworks@sha256:[0-9a-f]{64}",
+        str(compat["deadworks_image"]),
+    ):
+        fail("deadworks_image must be pinned by sha256 digest")
+    if not re.fullmatch(r"[0-9a-f]{64}", str(compat["bootstrap_sha256"])):
+        fail("bootstrap_sha256 must be a lowercase SHA-256")
+    if not re.fullmatch(r"[0-9a-f]{40}", str(compat["opentunnel_commit"])):
+        fail("opentunnel_commit must be a full commit hash")
+
+    host = (ROOT / "scripts/host").read_text(encoding="utf-8")
+    if "scripts/compat.py deadworks_image" not in host:
+        fail("scripts/host must read the pinned image from compat.json")
+
+    cargo = (ROOT / "launcher/Cargo.toml").read_text(encoding="utf-8")
+    match = re.search(r'^version\s*=\s*"([^"]+)"', cargo, re.MULTILINE)
+    if match is None or match.group(1) != compat["launcher_version"]:
+        fail("launcher/Cargo.toml version must match compat.json launcher_version")
+
+    tracked = git("ls-files").stdout.splitlines()
+    forbidden = (
+        "/.local/",
+        "/target/",
+        "/obj/",
+        "/bin/",
+        "__pycache__/",
+        ".ruff_cache/",
+        "libsteam_api",
+        "/launcher/sdr/",
+        "/src/Sdr",
+    )
+    leaked = [path for path in tracked if any(part in f"/{path}" for part in forbidden)]
+    if leaked:
+        fail(f"generated, local or private files are tracked: {', '.join(leaked[:5])}")
+
+    for path in sorted((ROOT / "scripts").glob("*.py")) + sorted(
+        (ROOT / "src").glob("*.cs")
+    ):
+        if path.name == "check_repo.py":
+            continue
+        text = path.read_text(encoding="utf-8")
+        if re.search(
+            r"citadel_gamemode_streetbrawl_enabled[^\n]{0,80}(true|\b1\b)",
+            text,
+            re.IGNORECASE,
+        ):
+            fail(
+                f"{path.relative_to(ROOT)} appears to enable the unsafe Street Brawl ConVar"
+            )
+
+    for args in (["bogus"], ["console"]):
+        result = subprocess.run(
+            ["bash", "scripts/host", *args],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode != 2:
+            fail(f"scripts/host {' '.join(args)} must exit 2 on invalid usage")
+
+    print("Repository compatibility and hygiene checks passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

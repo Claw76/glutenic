@@ -1,0 +1,16 @@
+{
+  "product": "glutenic-launcher",
+  "version": "1.2.3",
+  "files": {
+    "linux-x86_64": {
+      "name": "glutenic-launcher-linux-x86_64",
+      "size": 5,
+      "sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+    },
+    "windows-x86_64": {
+      "name": "glutenic-launcher-windows-x86_64.exe",
+      "size": 5,
+      "sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+    }
+  }
+}

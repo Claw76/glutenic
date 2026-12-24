@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Deadworks loads libraries from the plugin folder, so put NuGet packages there too. -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Where players find the source of this exact build. See src/SourceCode.cs. -->
+    <AssemblyMetadata Include="SourceUrl" Value="$(GLUTENIC_SOURCE_URL)" Condition="'$(GLUTENIC_SOURCE_URL)' != ''" />
+    <InternalsVisibleTo Include="Tests" />
+    <Reference Include="../.local/sdk/*.dll" Private="false" />
+    <ProjectReference Include="../content/Glutenic.Content.csproj" />
+    <EmbeddedResource Include="../compat.json" LogicalName="compat.json" />
+    <EmbeddedResource Include="../.local/client-files/**" LogicalName="client/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

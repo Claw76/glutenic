@@ -1,0 +1,73 @@
+# Builds a release for each version tag. The key that launchers trust is only in the "release"
+# environment, so nothing is signed or published before a maintainer approves.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      # The launcher looks for updates here, and /source links here.
+      GLUTENIC_REPOSITORY: ${{ github.repository }}
+      GLUTENIC_SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}/tree/${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the version and keys
+        run: python3 scripts/package.py ready "$GITHUB_REF_NAME"
+      # No caches here: another workflow could have put something into them.
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          cache: false
+      - name: Install the tools for Windows programs
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes clang lld llvm
+          mise use --global github:rust-cross/cargo-xwin@0.25.0
+          rustup target add x86_64-pc-windows-msvc
+          cd launcher && rustup target add x86_64-pc-windows-msvc
+      - run: mise run check
+      - run: mise run package
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          install: false
+          cache: false
+      - run: mise install minisign@2.0.1
+      - name: Sign
+        env:
+          MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+        run: bash scripts/sign_release.sh dist
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes dist/*

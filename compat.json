@@ -1,0 +1,22 @@
+{
+  "deadlock_build": 6950,
+  "deadworks_version": "v0.6.9",
+  "deadworks_image": "ghcr.io/deadworks-net/deadworks@sha256:409f99a57fe128511ae24c15b7ba6afb4bcf96a255d3e3d61530ac3aa983f720",
+  "bootstrap_version": 9,
+  "bootstrap_sha256": "d688ba6850c8db4fbe1d9ed36fec56580ea8f831ec32f59fed9b1e0640242c76",
+  "opentunnel_commit": "2a550bf14c1f60ba41fe0ff484d8e3bceb42c5e5",
+  "launcher_version": "0.7.0",
+  "maps": {
+    "dl_harbor": {
+      "version": "2.3",
+      "source_url": "https://gamebanana.com/mods/719980",
+      "archive_file_id": 1865267,
+      "archive_filename": "dl_harbor_f4dc7.zip",
+      "archive_size_bytes": 679474803,
+      "archive_sha256": "c516067de42e6026143d1a0f70700cd54fcba4dc3ed84adac6b97b8636777f2a",
+      "client_vpk_size": 566685550,
+      "client_vpk_sha256": "b7693ee5b71be5666bdeca4147c0556f4182ea58a41528d24a400b1a3fd25189",
+      "server_vpk_sha256": "b7693ee5b71be5666bdeca4147c0556f4182ea58a41528d24a400b1a3fd25189"
+    }
+  }
+}

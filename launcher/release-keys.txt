@@ -1,0 +1,2 @@
+# Public keys that may sign launcher updates, one per line: the release key, then the
+# offline backup key. "mise run release-keys" adds them. Without keys, updates are off.

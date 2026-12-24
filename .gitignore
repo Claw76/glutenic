@@ -1,0 +1,16 @@
+# Local runtime state, secrets and generated downloads
+/.local/
+.env
+
+# Build outputs
+**/bin/
+**/obj/
+/launcher/target/
+/dist/
+
+# Python and tool caches
+__pycache__/
+*.py[cod]
+/.ruff_cache/
+/.mypy_cache/
+/.pytest_cache/

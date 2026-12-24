@@ -1,0 +1,145 @@
+[tools]
+dotnet = "10.0.405"
+uv = "0.14.0"
+
+[tasks.sdk]
+run = "bash scripts/host sdk"
+
+[tasks.game]
+run = "python3 scripts/game.py"
+
+[tasks.client-files]
+description = "Patch the pinned Deadworks client scripts that the plugin embeds"
+run = "python3 scripts/client_files.py"
+
+[tasks.opentunnel]
+description = "Build the pinned opentunnel.exe with our Windows patches"
+run = "bash scripts/build_opentunnel.sh"
+
+[tasks.build]
+depends = ["sdk", "client-files"]
+run = "dotnet build src/StreetBrawl.csproj -c Release && dotnet build host -c Release"
+
+[tasks.host-windows]
+description = "Build glutenic-host.exe as in a release"
+# Both write to host/obj.
+wait_for = ["build"]
+run = "rm -rf host/bin/publish && dotnet publish host -c Release -r win-x64 -p:DebugType=none -o host/bin/publish"
+
+[tasks.package]
+description = "Build everything that a release contains into dist/ (unsigned)"
+depends = ["build", "host-windows", "opentunnel", "release", "launcher-windows"]
+run = "rm -rf dist && python3 scripts/package.py collect dist && python3 scripts/package.py list dist"
+
+[tasks.release-keys]
+description = "Create the keys that sign launcher updates, outside the repository"
+tools.minisign = "2.0.1"
+run = "bash scripts/release_keys.sh"
+
+[tasks.test]
+depends = ["build"]
+run = "dotnet run --project tests -c Release"
+
+[tasks.test-mode-switch]
+description = "Exercise Brawl / Normal / Brawl in an isolated offline Deadworks server"
+depends = ["sdk"]
+run = "python3 -B scripts/test_mode_switch.py"
+
+[tasks.test-mayhem]
+description = "Verify Total Mayhem timers in an isolated offline Deadworks server"
+depends = ["sdk"]
+run = "python3 -B scripts/test_mayhem.py"
+
+[tasks.test-lootboxes]
+description = "Exercise Lootbox purchase, resale and undo interception in an isolated offline Deadworks server"
+depends = ["sdk"]
+run = "python3 -B scripts/test_lootboxes.py"
+
+[tasks.test-content]
+description = "Check custom content in isolated offline servers, built by glutenic-host and by the launcher"
+depends = ["sdk"]
+run = "python3 -B scripts/test_content.py"
+
+[tasks.test-join]
+description = "Online: serve content through a real, temporary OpenTunnel address and build the launcher's pack from it"
+depends = ["build"]
+run = "python3 -B scripts/test_join.py"
+
+[tasks.test-hot-reload]
+description = "Hot-reload running bot matches in isolated offline Deadworks servers"
+depends = ["sdk"]
+run = "python3 -B scripts/test_reload_state.py"
+
+[tasks.stage-harbor]
+description = "Verify, extract (without running installers) and stage pinned dl_harbor.vpk"
+run = "python3 scripts/stage_harbor.py"
+
+[tasks.test-scripts]
+description = "Run the unit tests of the Python scripts"
+run = "python3 -B tests/test_status.py && python3 -B tests/test_hot_reload.py && python3 -B tests/test_stage_harbor.py"
+
+[tasks.launcher]
+description = "Build Glutenic Launcher debug binary with Rune headless tooling"
+run = "cd launcher && cargo build --features tooling"
+
+[tasks.launcher-windows]
+description = "Cross-compile Windows x86_64 MSVC glutenic-launcher.exe with cargo-xwin"
+# Both would download the Windows SDK at the same time on a new computer.
+wait_for = ["opentunnel"]
+run = "cd launcher && cargo xwin build --release --target x86_64-pc-windows-msvc"
+
+[tasks.launcher-test]
+description = "Format, lint and test Glutenic Launcher"
+run = "cd launcher && cargo fmt --all -- --check && cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-features"
+
+[tasks.release]
+description = "Build the Linux release launcher"
+run = "cd launcher && cargo build --release"
+
+[tasks.lint-py]
+description = "Lint Python scripts and tests"
+run = "uvx ruff@0.17.8 check scripts tests"
+
+[tasks.check-repo]
+description = "Check compatibility pins, tracked hygiene and unsafe config invariants"
+run = "python3 scripts/check_repo.py && bash -n scripts/host && git diff --check"
+
+[tasks.check-client]
+description = "Exercise the patched client scripts in Node"
+depends = ["client-files"]
+run = "PYTHONDONTWRITEBYTECODE=1 python3 tests/check_bootstrap.py"
+
+[tasks.check]
+description = "Run all C#, Rust, Python, client and repository checks"
+depends = ["test", "lint-py", "test-scripts", "launcher-test", "check-client", "check-repo"]
+
+[tasks.deploy]
+depends = ["check"]
+run = "bash scripts/host deploy"
+
+[tasks.hot-reload]
+description = "Swap the plugin on the running server and keep the current match"
+depends = ["test"]
+run = "python3 -B scripts/hot_reload.py"
+
+[tasks.start]
+depends = ["deploy"]
+run = "bash scripts/host start"
+
+[tasks.stop]
+run = "bash scripts/host stop"
+
+[tasks.console]
+run = 'bash scripts/host console'
+
+[tasks.join]
+description = "Print the invite"
+run = "bash scripts/host join"
+
+[tasks.brawl]
+description = "Start Street Brawl with Amber Corrupted and Sapphire Enhanced"
+depends = ["deploy"]
+run = "STREET_BRAWL=1 BRAWL_VARIANTS=1 bash scripts/host start"
+
+[tasks.status]
+run = "python3 scripts/status.py"

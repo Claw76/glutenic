@@ -1,0 +1,86 @@
+From d118387c071d330cec641364d886588b5115ad94 Mon Sep 17 00:00:00 2001
+From: TeamDman <TeamDman9201@gmail.com>
+Date: Thu, 3 Dec 2026 00:34:11 -0500
+Subject: [PATCH 2/2] docs: note Windows support and installation
+
+---
+ README.md              |  4 +++-
+ packages/cli/README.md | 22 +++++++++++++---------
+ 2 files changed, 16 insertions(+), 10 deletions(-)
+
+diff --git a/README.md b/README.md
+index 252aa69..648da1c 100644
+--- a/README.md
++++ b/README.md
+@@ -19,7 +19,9 @@ cargo install opentunnel-cli
+ ```
+ 
+ Prebuilt binaries for Linux and macOS (x64 and arm64) are attached to each
+-[GitHub release](https://github.com/anomalyco/opentunnel/releases).
++[GitHub release](https://github.com/anomalyco/opentunnel/releases). Windows is
++supported from source: install with `cargo install opentunnel-cli` (there is no
++prebuilt Windows binary or package-manager formula yet).
+ 
+ Then route a local port. This creates the tunnel on first use, starts the
+ background service, and prints the route's URL:
+diff --git a/packages/cli/README.md b/packages/cli/README.md
+index f46c4a5..fd12117 100644
+--- a/packages/cli/README.md
++++ b/packages/cli/README.md
+@@ -13,7 +13,8 @@ npm install -g opentunnel
+ cargo install opentunnel-cli
+ ```
+ 
+-Prebuilt binaries are published for Linux and macOS on x64 and arm64.
++Prebuilt binaries are published for Linux and macOS on x64 and arm64. Windows
++installs from source with `cargo install opentunnel-cli`.
+ 
+ ## Commands
+ 
+@@ -49,9 +50,9 @@ only with a target configured to expect the header, listening on loopback; see
+ `up` (and `route add`) creates the tunnel if needed and starts the background
+ service. Where systemd (Linux) or launchd (macOS) is available, the service is
+ registered to start at login as `opentunnel-<profile>.service` or
+-`xyz.opentunnel.<profile>`; elsewhere, such as in containers, it runs as a
+-plain background process until the next reboot. `down` stops it and removes
+-the registration.
++`xyz.opentunnel.<profile>`; elsewhere, such as in containers or on Windows, it
++runs as a plain background process until the next reboot. `down` stops it and
++removes the registration.
+ 
+ The service reconnects with backoff, applies route edits (including hand
+ edits to the config file) within a few seconds, and picks up certificates the
+@@ -101,7 +102,8 @@ A systemd or launchd service does not inherit your shell's variables. For
+ systemd, put them in `~/.config/environment.d/proxy.conf` (or run
+ `systemctl --user set-environment HTTPS_PROXY=…`); for launchd, run
+ `launchctl setenv HTTPS_PROXY …`. Then restart the service with
+-`opentunnel down && opentunnel up`.
++`opentunnel down && opentunnel up`. On Windows the background service inherits
++the environment of the CLI that started it.
+ 
+ ## Files
+ 
+@@ -135,14 +137,16 @@ Runtime state:
+ ```text
+ $XDG_STATE_HOME/opentunnel/<profile>/daemon.log
+ $XDG_STATE_HOME/opentunnel/<profile>/last-error.json
+-$XDG_RUNTIME_DIR/opentunnel/<profile>.sock   control socket
++$XDG_RUNTIME_DIR/opentunnel/<profile>.sock   control socket (a named pipe on Windows)
+ $XDG_RUNTIME_DIR/opentunnel/<profile>.lock   single-instance lock
+ ```
+ 
+ Without XDG variables, the defaults are `~/.config`, `~/.local/share`, and
+-`~/.local/state`; without `XDG_RUNTIME_DIR`, the socket and lock live in a
+-per-user `opentunnel-<uid>` directory in the system temporary directory, which
+-the CLI refuses to use unless it is a 0700 directory owned by you.
++`~/.local/state` (`USERPROFILE` stands in for `HOME` on Windows); without
++`XDG_RUNTIME_DIR`, the socket and lock live in a per-user `opentunnel-<uid>`
++directory in the system temporary directory, which the CLI refuses to use
++unless it is a 0700 directory owned by you (on Unix; Windows relies on the ACL
++of your profile and temporary directories).
+ 
+ Route names are the only secret in route URLs, so the profile config, the
+ service log (which records route names and visitor addresses), and their
+-- 
+2.56.1
+

@@ -1,0 +1,99 @@
+[package]
+name = "glutenic-launcher"
+version = "0.7.0"
+edition = "2024"
+rust-version = "1.100"
+description = "Glutenic Launcher: joins modded Deadlock servers by invite code"
+license = "AGPL-3.0-only"
+publish = false
+
+[features]
+default = []
+# Headless CLI flags (--snap, --tree, --script) in release builds. Debug builds include them.
+tooling = ["rune/tooling", "rune/accessibility", "rune/embedded-fonts"]
+
+[dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "5de132dcdcbfde5220b676dc88312c1f6c92bc75", default-features = false, features = [
+    "full-runtime",
+    "json",
+    "native-file-dialog",
+    "text-edit",
+] }
+rune-deflate = { git = "https://github.com/anomalyco/rune", rev = "5de132dcdcbfde5220b676dc88312c1f6c92bc75", default-features = false, features = ["std"] }
+bzip2 = "0.6"
+lzma-rust2 = { version = "0.27", default-features = false, features = ["std", "optimization"] }
+ruzstd = "0.9"
+serde = { version = "1", features = ["derive"] }
+# Both sides must read the same numbers from a recipe, so parse decimals exactly.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.10"
+thiserror = "2"
+minisign-verify = "0.3.2"
+
+[target.'cfg(not(windows))'.dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "5de132dcdcbfde5220b676dc88312c1f6c92bc75", default-features = false, features = [
+    "cpu-boot",
+    "embedded-fonts",
+    "x11",
+] }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.rust]
+missing_debug_implementations = "warn"
+unsafe_code = "forbid"
+unused_must_use = "deny"
+elided_lifetimes_in_paths = "warn"
+unreachable_pub = "warn"
+unused_extern_crates = "warn"
+unused_import_braces = "warn"
+unused_qualifications = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+
+# Strict anti-slop & reliability restrictions (mirrors gpu-mode-viewer).
+allow_attributes_without_reason = "warn"
+clone_on_ref_ptr = "warn"
+dbg_macro = "deny"
+empty_enum_variants_with_brackets = "warn"
+exit = "deny"
+expect_used = "deny"
+lossy_float_literal = "warn"
+needless_raw_strings = "warn"
+panic = "deny"
+print_stderr = "deny"
+print_stdout = "deny"
+rc_buffer = "warn"
+rest_pat_in_fully_bound_structs = "warn"
+self_named_module_files = "warn"
+str_to_string = "warn"
+todo = "deny"
+undocumented_unsafe_blocks = "deny"
+unimplemented = "deny"
+unwrap_used = "deny"
+verbose_file_reads = "warn"
+wildcard_enum_match_arm = "warn"
+
+# Pragmatic exceptions for an internal application crate (mirrors gpu-mode-viewer).
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+opt-level = "z"
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"
