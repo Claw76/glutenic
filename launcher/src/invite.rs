@@ -51,6 +51,29 @@ impl ServerId {
         Ok(Self(code[..Self::LENGTH].to_ascii_lowercase()))
     }
 
+    /// Read a saved ID: the 12 characters alone, as [`Self::as_str`] returns them.
+    #[must_use]
+    pub fn from_id(id: &str) -> Option<Self> {
+        let valid = |byte: u8| matches!(byte, b'a'..=b'z' | b'2'..=b'7');
+        (id.len() == Self::LENGTH && id.bytes().all(valid)).then(|| Self(id.to_owned()))
+    }
+
+    /// The `GLTN-XXXX-XXXX-XXXX-X` code for this server, with its check character.
+    #[must_use]
+    pub fn invite(&self) -> String {
+        let code = self.0.to_ascii_uppercase();
+        let mut check = 0;
+        for byte in code.bytes() {
+            // Every ID character is in the alphabet.
+            let position = ALPHABET.iter().position(|other| *other == byte);
+            check = double(check) ^ position.unwrap_or_default();
+        }
+        let check = char::from(ALPHABET[double(check)]);
+        let (first, rest) = code.split_at(4);
+        let (second, third) = rest.split_at(4);
+        format!("{CODE_TAG}-{first}-{second}-{third}-{check}")
+    }
+
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
@@ -93,6 +116,7 @@ mod tests {
                 assert_eq!(ServerId::parse(&text), expected, "{text}");
             }
             count += 1;
+            assert_eq!(ServerId::from_id(id).unwrap().invite(), code);
 
             let characters: Vec<char> = code.replace('-', "")[CODE_TAG.len()..].chars().collect();
             for index in 0..characters.len() {
@@ -103,6 +127,22 @@ mod tests {
             }
         }
         assert!(count > 1);
+    }
+
+    #[test]
+    fn only_a_whole_id_is_read() {
+        assert!(ServerId::from_id("abcdefgh2345").is_some());
+        for text in [
+            "",
+            "abcdefgh234",
+            "abcdefgh23456",
+            "ABCDEFGH2345",
+            "abcdefgh234 ",
+            "abcdefgh2341",
+            "äbcdefgh234",
+        ] {
+            assert_eq!(ServerId::from_id(text), None, "{text}");
+        }
     }
 
     #[test]
