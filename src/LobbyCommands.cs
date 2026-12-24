@@ -106,6 +106,9 @@ public sealed partial class Plugin
 	[Command("harborbalance", "hbalance", Permission = LobbyController.VariantConfigPermission, Description = "Admin: toggle optional Harbor trooper/vault balance (/harborbalance [on|off])")]
 	public void CmdHarborBalance(Caller caller, params string[] args) => _lobby.Settings.HarborBalance(caller, args);
 
+	[Command("preset", "presets", Permission = LobbyController.VariantConfigPermission, Description = "Admin: keep match settings across server restarts (/preset <save|load|delete> <name> or /preset list)")]
+	public void CmdPreset(Caller caller, params string[] args) => _lobby.Settings.Preset(caller, args);
+
 	[Command("mayhem", Description = "Show Total Mayhem settings (admin: /mayhem <on|off|reset> or /mayhem set <control> <value>)")]
 	public void CmdMayhem(Caller caller, params string[] args) => _lobby.Settings.Mayhem(caller, args);
 

@@ -4,7 +4,7 @@ using DeadworksManaged.Api;
 /// Admin settings for the next match. Chat commands and lobby buttons call the same methods,
 /// and every change goes through <see cref="Configure"/>.
 /// </summary>
-internal sealed class LobbySettingsCommands(LobbyState state, Func<Caller, bool> checkOpen, Action refreshUi)
+internal sealed class LobbySettingsCommands(LobbyState state, Func<Caller, bool> checkOpen, Action refreshUi, PresetStore presets)
 {
 	private const string VariantsUsage =
 		"Usage: /variants <default|corrupted|enhanced|vanilla> or /variants <amber|sapphire> <corrupted|enhanced|vanilla>";
@@ -353,4 +353,51 @@ internal sealed class LobbySettingsCommands(LobbyState state, Func<Caller, bool>
 
 	private void ConfigureVariants(Caller caller, Change change) =>
 		Configure(caller, "change team item variants", change);
+
+	// ─── Presets ───────────────────────────────────────────────────────────
+
+	public const string PresetUsage = "/preset <save|load|delete> <name> or /preset list";
+
+	public void Preset(Caller caller, string[] args)
+	{
+		string verb = args.Length == 0 ? "" : args[0].Trim().ToLowerInvariant();
+		if (verb == "list" && args.Length == 1 && CanConfigureMatch(caller))
+			ListPresets(caller);
+		else
+			Configure(caller, "use presets", (out string message) => TryPreset(verb, args, out message));
+	}
+
+	private bool TryPreset(string verb, string[] args, out string message)
+	{
+		if (args.Length != 2 || verb is not ("save" or "load" or "delete"))
+			return Fail($"Usage: {PresetUsage}", out message);
+		if (!PresetStore.TryParseName(args[1], out string name))
+			return Fail($"Preset names have 1 to {PresetStore.MaxNameLength} characters: a-z, 0-9 and -.", out message);
+		if (verb == "save")
+			return presets.TrySave(name, state.SaveSettings(), out message);
+		if (verb == "delete")
+			return presets.TryDelete(name, out message);
+
+		if (!presets.TryGet(name, out var preset, out message))
+			return false;
+		EngineSettings.SyncHarborAvailability(state);
+		if (!state.TryLoadPreset(preset, out message))
+			return Fail($"Preset '{name}' was not loaded: {message}", out message);
+		MatchEngine.SetChristmasBroker(state.ChristmasBroker);
+		message = WithReloadHint($"Loaded preset '{name}': {message}");
+		return true;
+	}
+
+	private void ListPresets(Caller caller)
+	{
+		if (!presets.TryList(out var names, out string error))
+		{
+			caller.Reply($"[Lobby] {error}");
+			return;
+		}
+		caller.Reply($"[Lobby] Presets ({names.Count}/{PresetStore.MaxPresets})");
+		// Short lines, as for /heroes.
+		foreach (var line in names.Chunk(8))
+			caller.Reply(string.Join(", ", line));
+	}
 }

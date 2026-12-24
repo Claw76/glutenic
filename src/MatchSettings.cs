@@ -6,6 +6,7 @@ public sealed record MatchTarget
 	public static readonly MatchTarget Brawl = new("dl_midtown", "Midtown", MatchRules.StreetBrawl, 4);
 	public static readonly MatchTarget Midtown = new("dl_midtown", "Midtown", MatchRules.Normal, 6);
 	public static readonly MatchTarget Harbor = new("dl_harbor", "Harbor", MatchRules.Normal, 4);
+	public static readonly IReadOnlyList<MatchTarget> All = [Brawl, Midtown, Harbor];
 
 	public string Map { get; }
 	public string MapName { get; }
@@ -16,7 +17,7 @@ public sealed record MatchTarget
 		(Map, MapName, Rules, TeamSize) = (map, mapName, rules, teamSize);
 
 	public static MatchTarget Find(string map, MatchRules rules) =>
-		new[] { Brawl, Midtown, Harbor }.First(t => t.Map == map && t.Rules == rules);
+		All.First(t => t.Map == map && t.Rules == rules);
 
 	public bool RequiresReload(string loadedMap, MatchRules? initializedRules) =>
 		Map != loadedMap || Rules != initializedRules;

@@ -28,7 +28,8 @@ public sealed class LobbyController
 		_state = new LobbyState(new MatchSettings(options.InitialTarget));
 		_enabled = options.LobbyEnabled;
 		_starter = new MatchStarter(_state);
-		Settings = new LobbySettingsCommands(_state, CheckLobbyOpen, RefreshAllUi);
+		Settings = new LobbySettingsCommands(_state, CheckLobbyOpen, RefreshAllUi,
+			new PresetStore(Path.Combine(ServerFolders.Binaries, "configs", "glutenic-presets.json")));
 	}
 
 	internal LobbySettingsCommands Settings { get; }
@@ -557,6 +558,7 @@ public sealed class LobbyController
 			if (_state.Settings.UsesDraft)
 				caller.Reply("[Lobby] Admin: /variants <default|corrupted|enhanced|vanilla> or /variants <amber|sapphire> <corrupted|enhanced|vanilla>");
 			caller.Reply("[Lobby] Admin: /ccguard, /rarecorruption. " + LobbySettingsCommands.MayhemUsage);
+			caller.Reply("[Lobby] Admin: " + LobbySettingsCommands.PresetUsage);
 		}
 		if (LobbySettingsCommands.CanConfigureLootboxes(caller))
 			caller.Reply("[Lobby] Admin: /lootboxes [on|off|random|brawl|tier|typeandtier|pool <random|brawl>|layout <tier|typeandtier>]");
