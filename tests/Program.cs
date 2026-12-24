@@ -4,6 +4,7 @@ MatchTests.Run();
 HotReloadTests.Run();
 PresetTests.Run();
 ContentTests.Run();
+SetupTests.Run();
 JoinTests.Run();
 LobbyTests.RunAll();
 LootboxTests.RunAll();

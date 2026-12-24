@@ -22,33 +22,33 @@ Compatibility pins live in [compat.json](compat.json): Deadlock build 6950, the 
 
 You need a separate copy of Deadlock for the server, so that your own game stays unchanged.
 
-1. Copy your `Deadlock` folder from Steam, about 40 GB. Below, "the server folder" is the copy.
-   It contains the `game` folder.
-2. Unpack [Deadworks](https://github.com/Deadworks-net/deadworks/releases) into it. Use the
-   version named in `deadworks_version` in `compat.json` in the source code.
+1. Copy your `Deadlock` folder from Steam, about 40 GB, to a place outside your Steam library.
+   Below, "the server folder" is the copy. It contains the `game` folder.
+2. Unpack [Deadworks v0.6.9](https://github.com/Deadworks-net/deadworks/releases/tag/v0.6.9)
+   into it. Use exactly this version.
 3. Unpack `glutenic-server-windows-x86_64.zip` into it.
-4. Edit `game\citadel\gameinfo.gi` in the server folder. The server needs three changes:
+4. Install the [.NET 10 Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0).
+   Deadworks needs it and does not include it.
+5. Open a terminal in the server folder and set it up:
 
-   - In `SearchPaths`, above the line `Game citadel`, add:
+   ```
+   .\glutenic-host.exe setup --server .
+   ```
 
-     ```
-     Game        citadel/deadworks_mods
-     Mod         citadel
-     Write       citadel
-     addonroot   citadel/deadworks_addons
-     ```
+   This changes `game\citadel\gameinfo.gi` and keeps the original as
+   `gameinfo.gi.glutenic-backup`. If it says that the file is already changed, a mod manager
+   probably did that. In Steam, use **Verify integrity of game files** on your own game, which can
+   turn your mods off. Then copy its `game\citadel\gameinfo.gi` into the server folder and run
+   setup again.
 
-   - In `NetworkSystem`, add `CreateListenSocketP2P 2`.
-   - In `ConVars`, add `"net_p2p_listen_dedicated" "1"`.
-
-5. Open a terminal in the server folder and start the server:
+6. Start the server:
 
    ```
    $env:STREET_BRAWL = "1"
    .\glutenic-host.exe run --server . -- -dedicated -console -dev -insecure -allow_no_lobby_connect -usercon +hostname "My server" +map dl_midtown
    ```
 
-6. When the map has loaded, type `dw_invite` in the server console. Send the `GLTN-` invite to
+7. When the map has loaded, type `dw_invite` in the server console. Send the `GLTN-` invite to
    your friends. They need the Glutenic Launcher.
 
 Players connect through Steam's network and OpenTunnel, so you do not open a port.
