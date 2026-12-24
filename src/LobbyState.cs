@@ -343,7 +343,7 @@ public sealed partial class LobbyState
 		foreach (var member in Members)
 			if (!member.IsBot && member.SteamId != 0)
 				_returning[member.SteamId] = member;
-		if (!_returning.ContainsKey(_chosenHost))
+		if (!_members.Values.Any(IsChosenHost))
 			_chosenHost = 0;
 		// Someone who already left keeps overrides and seniority, but no place.
 		foreach (var away in _returning.Values)
