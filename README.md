@@ -22,26 +22,21 @@ Compatibility pins live in [compat.json](compat.json): Deadlock build 6950, the 
 
 You need a separate copy of Deadlock for the server, so that your own game stays unchanged.
 
-1. Copy your `Deadlock` folder from Steam, about 40 GB. Below, "the server folder" is the copy.
-   It contains the `game` folder.
+1. Copy your `Deadlock` folder from Steam, about 40 GB, to a place outside your Steam library.
+   Below, "the server folder" is the copy. It contains the `game` folder.
 2. Unpack [Deadworks](https://github.com/Deadworks-net/deadworks/releases) into it. Use the
    version named in `deadworks_version` in `compat.json` in the source code.
 3. Unpack `glutenic-server-windows-x86_64.zip` into it.
-4. Edit `game\citadel\gameinfo.gi` in the server folder. The server needs three changes:
+4. Open a terminal in the server folder and set it up:
 
-   - In `SearchPaths`, above the line `Game citadel`, add:
+   ```
+   .\glutenic-host.exe setup --server .
+   ```
 
-     ```
-     Game        citadel/deadworks_mods
-     Mod         citadel
-     Write       citadel
-     addonroot   citadel/deadworks_addons
-     ```
+   This changes `game\citadel\gameinfo.gi` and keeps the original as
+   `gameinfo.gi.glutenic-backup`.
 
-   - In `NetworkSystem`, add `CreateListenSocketP2P 2`.
-   - In `ConVars`, add `"net_p2p_listen_dedicated" "1"`.
-
-5. Open a terminal in the server folder and start the server:
+5. Start the server:
 
    ```
    $env:STREET_BRAWL = "1"

@@ -5,6 +5,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../src/StreetBrawl.csproj" />
+    <!-- Puts glutenic-host.dll next to the tests, which run it as a host does. -->
+    <ProjectReference Include="../host/glutenic-host.csproj" />
     <Reference Include="../.local/sdk/DeadworksManaged.Api.dll" />
   </ItemGroup>
 </Project>

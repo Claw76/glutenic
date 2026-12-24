@@ -3,6 +3,7 @@ MayhemTests.Run();
 MatchTests.Run();
 HotReloadTests.Run();
 ContentTests.Run();
+SetupTests.Run();
 JoinTests.Run();
 LobbyTests.RunAll();
 LootboxTests.RunAll();
