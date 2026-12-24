@@ -26,6 +26,7 @@ REQUIRED = (
     "CC_GUARD_OK",
     "LATE_JOIN_OK",
     "SCOPED_MAYHEM_OK",
+    "REPLAN_OK",
     "baseline_off MEASURE seven_cd=",
     "reported MEASURE seven_cd=",
     "=== DONE ===",

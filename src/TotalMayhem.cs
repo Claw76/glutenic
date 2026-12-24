@@ -85,11 +85,14 @@ internal sealed class TotalMayhem
 	{
 		uint key = pawn.EntityHandle;
 		int slot = pawn.Controller?.Slot ?? -1;
-		if (!_pawns.TryGetValue(key, out var state) || state.Team != pawn.TeamNum || state.Slot != slot)
+		// A returning player's overrides arrive on full connect, which can be after the pawn.
+		var settings = _resolve(pawn);
+		if (!_pawns.TryGetValue(key, out var state) || state.Team != pawn.TeamNum || state.Slot != slot
+			|| state.Settings != settings)
 		{
 			if (state != null)
 				RestorePawn(pawn, state);
-			state = new PawnState(pawn.TeamNum, slot, MayhemPolicy.BuildNativePlan(_resolve(pawn)));
+			state = new PawnState(pawn.TeamNum, slot, settings);
 			_pawns[key] = state;
 		}
 		return state;
@@ -161,11 +164,12 @@ internal sealed class TotalMayhem
 	private static CBaseModifier? FindActiveModifier(CCitadelPlayerPawn pawn, nint handle, string name) =>
 		pawn.ModifierProp?.Modifiers.FirstOrDefault(m => m.IsValid && m.Handle == handle && m.SubclassVData?.Name == name);
 
-	private sealed class PawnState(int team, int slot, MayhemNativePlan plan)
+	private sealed class PawnState(int team, int slot, MayhemSettings settings)
 	{
 		public readonly int Team = team;
 		public readonly int Slot = slot;
-		public readonly MayhemNativePlan Plan = plan;
+		public readonly MayhemSettings Settings = settings;
+		public readonly MayhemNativePlan Plan = MayhemPolicy.BuildNativePlan(settings);
 		public readonly Dictionary<int, nint> Modifiers = [];
 		public readonly Dictionary<uint, (float Start, float OriginalEnd, float ScaledEnd)> Charges = [];
 	}
