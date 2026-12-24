@@ -82,6 +82,10 @@ Players connect over Steam's relay network, so no port needs forwarding. Run `mi
 
 The invite stays the same after a restart, as long as `.local/configs/opentunnel` exists. Anyone who has it can join. To require a password, write one to `.local/password` and restart; the launcher asks players for it.
 
+### Enable Harbor
+
+The 4v4 community map Harbor is off by default, because every player must then download about 680 MB from GameBanana before joining. To enable it, install the map on the server (`mise run stage-harbor --download` on Linux) and start the server with the environment variable `GLUTENIC_MAPS=dl_harbor`, for example `GLUTENIC_MAPS=dl_harbor mise run brawl`, or `$env:GLUTENIC_MAPS = "dl_harbor"` before `glutenic-host.exe run` on Windows.
+
 ### Change the plugin during a match
 
 Edit files in `src/`, then run `mise run hot-reload`. It runs the C# tests and swaps the plugin while the match keeps running. Teams, settings, Mayhem overrides, open lobby panels, item variants, crowd control protection and Lootbox offers carry over; the map, heroes, items and souls stay in the engine. If the new plugin fails to load, the previous one goes back automatically.

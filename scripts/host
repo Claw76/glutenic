@@ -27,6 +27,7 @@ case "$1" in
     ;;
   content)
     # Build item data from the plugins in a folder: scripts/host content <plugins> <output>
+    # GLUTENIC_MAPS=dl_harbor adds the optional map, which every player must then download.
     dotnet host/bin/Release/net10.0/glutenic-host.dll build \
       --game "$root/game/game/citadel" --plugins "$2" --sdk "$root/sdk" --out "$3"
     ;;
@@ -76,6 +77,7 @@ case "$1" in
       --property="ExecStop=/usr/bin/podman stop -t 15 $name" \
       --working-directory="$PWD" --setenv="BRAWL_VARIANTS=${BRAWL_VARIANTS:-0}" \
       --setenv="STREET_BRAWL=${STREET_BRAWL:-0}" --setenv="BRAWL_LOBBY=${BRAWL_LOBBY:-}" \
+      --setenv="GLUTENIC_MAPS=${GLUTENIC_MAPS:-}" \
       /usr/bin/bash scripts/host launch ||
       { echo "Check journalctl --user -u $name.service -n 30" >&2; exit 1; }
     echo "Server started. Run mise run join for the invite."
@@ -103,6 +105,7 @@ case "$1" in
       -e SERVER_PASSWORD -e SERVER_NAME="$server_name" -e SERVER_MAP=dl_midtown \
       -e DEADWORKS_VERSION=image -e AUTO_UPDATE=0 -e BRAWL_VARIANTS="${BRAWL_VARIANTS:-0}" \
       -e STREET_BRAWL="${STREET_BRAWL:-0}" -e BRAWL_LOBBY="${BRAWL_LOBBY:-}" \
+      -e GLUTENIC_MAPS="${GLUTENIC_MAPS:-}" \
       -e 'GLUTENIC_TUNNEL=Z:\opentunnel.exe' \
       -v "$root/opentunnel/opentunnel.exe:/opentunnel.exe:ro,Z" \
       -v "$root/steam:/steam:Z" -v "$root/game:/steam/game:ro,Z" \

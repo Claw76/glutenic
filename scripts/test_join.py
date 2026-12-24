@@ -62,6 +62,8 @@ def check_downloads(name: str, base: str) -> None:
         or manifest["recipe"] != {"sha256": hashlib.sha256(recipe).hexdigest(), "size": len(recipe)}
     ):
         raise SystemExit("The manifest does not describe this server")
+    if list(json.loads(recipe).get("maps", {})) != ["dl_harbor"]:
+        raise SystemExit("The recipe does not contain the enabled map")
     files = json.loads(recipe)["files"]
     for path, file in files.items():
         data = fetch(f"{base}/files/{file['sha256']}")
@@ -159,7 +161,12 @@ if __name__ == "__main__":
         run_probe(
             PROBE,
             verify,
-            env={"STREET_BRAWL": "1", "BRAWL_LOBBY": "1", "BRAWL_VARIANTS": "1"},
+            env={
+                "STREET_BRAWL": "1",
+                "BRAWL_LOBBY": "1",
+                "BRAWL_VARIANTS": "1",
+                "GLUTENIC_MAPS": "dl_harbor",
+            },
             build=False,
             podman_args=through_host(Path(directory), TUNNEL),
             online=True,

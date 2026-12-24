@@ -73,7 +73,13 @@ def launcher_pack(directory: Path) -> tuple[str, ...]:
     subprocess.run(["dotnet", "build", PROBE, "-c", "Release"], check=True)
     content, pack = directory / "content", directory / "launcher.vpk"
     plugins = PROBE / "bin/Release/net10.0"
-    subprocess.run(["bash", "scripts/host", "content", plugins, content], cwd=ROOT, check=True)
+    # The probe plugin offers no maps, so ignore a setting from the shell.
+    subprocess.run(
+        ["bash", "scripts/host", "content", plugins, content],
+        cwd=ROOT,
+        env={**os.environ, "GLUTENIC_MAPS": ""},
+        check=True,
+    )
     launcher_test("builds_a_pack_from_host_output", pack, GLUTENIC_TEST_CONTENT=content)
     return ("-v", f"{pack}:/data/server/game/citadel/deadworks_mods/pak01_dir.vpk:ro,Z")
 
