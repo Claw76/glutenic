@@ -191,6 +191,10 @@ static class SetupTests
 			"partly changed", "net_p2p_listen_dedicated");
 		Refuses(Ready.Replace("CreateListenSocketP2P\t2", "CreateListenSocketP2P\t0"), "lacks CreateListenSocketP2P 2");
 		Refuses(Ready.Replace("\t\t\tWrite", "\t\t\t// Write"), "lacks the Deadworks search paths");
+		// Mod managers load their own folder and add the same Mod and Write lines.
+		Refuses(Stock.Replace("\t\t\tGame\t\t\t\tcitadel\r\n",
+			"\t\t\tGame\t\t\t\tcitadel/addons\r\n" + Added[1] + Added[2] + "\t\t\tGame\t\t\t\tcitadel\r\n"),
+			"partly changed", "Mod managers", "verify the files");
 	}
 
 	private static void RefusesOtherLayouts()

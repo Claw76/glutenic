@@ -26,6 +26,9 @@ internal static class GameInfo
 			"\t\t\"net_p2p_listen_dedicated\"\t\"1\"\n", "", OneValue: true),
 	];
 
+	private const string Restore = "Nothing was changed. Mod managers often change this file. Let Steam verify the files of your own game, "
+		+ "copy its game/citadel/gameinfo.gi into the server folder, then run setup again";
+
 	private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
 	/// <summary>The names of the changes that the file does not have completely.</summary>
@@ -59,8 +62,7 @@ internal static class GameInfo
 			lines.Any(line => change.OneValue ? line[0] == wanted[0] : Has(line, wanted)))).ToList();
 		if (traces.Count > 0)
 			throw new ContentException($"gameinfo.gi is partly changed. It has lines for {string.Join(" and ", traces.Select(change => change.Name))}, "
-				+ $"but it lacks {string.Join(" and ", missing)}. Nothing was changed. "
-				+ "Put the unchanged file of the game back, then run setup again");
+				+ $"but it lacks {string.Join(" and ", missing)}. {Restore}");
 
 		text = text.Replace("\r\n", "\n");
 		foreach (var change in Changes)
@@ -68,8 +70,7 @@ internal static class GameInfo
 			string anchor = change.Before + change.After;
 			int found = text.Split(anchor).Length - 1;
 			if (found != 1)
-				throw new ContentException($"Unexpected gameinfo.gi: {change.Anchor} must occur once, not {found} times. "
-					+ "Nothing was changed");
+				throw new ContentException($"Unexpected gameinfo.gi: {change.Anchor} must occur once, not {found} times. {Restore}");
 			text = text.Replace(anchor, change.Before + change.Lines + change.After);
 		}
 		return Utf8.GetBytes(text.Replace("\n", "\r\n"));

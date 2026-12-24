@@ -36,7 +36,10 @@ You need a separate copy of Deadlock for the server, so that your own game stays
    ```
 
    This changes `game\citadel\gameinfo.gi` and keeps the original as
-   `gameinfo.gi.glutenic-backup`.
+   `gameinfo.gi.glutenic-backup`. If it says that the file is already changed, a mod manager
+   probably did that. In Steam, use **Verify integrity of game files** on your own game, which can
+   turn your mods off. Then copy its `game\citadel\gameinfo.gi` into the server folder and run
+   setup again.
 
 6. Start the server:
 
