@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using DeadworksManaged.Api;
 
@@ -10,6 +11,7 @@ internal sealed class JoinService : IDisposable
 	private readonly ContentServer _server;
 	private readonly OpenTunnel _tunnel;
 	private volatile ServerInfo _info = new(null, "", true);
+	private long? _lastRefresh;
 
 	private JoinService(ContentStore content, string exe, string keys)
 	{
@@ -44,9 +46,27 @@ internal sealed class JoinService : IDisposable
 	}
 
 	/// <summary>Read the settings that players see. Call this on the game thread.</summary>
-	public void RefreshInfo() => _info = new(null,
-		ConVar.Find("hostname")?.GetString() ?? "",
-		ConVar.Find("sv_password")?.GetString() is not (null or ""));
+	public void RefreshInfo()
+	{
+		string name = ConVar.Find("hostname")?.GetString() ?? "";
+		bool passwordRequired = ConVar.Find("sv_password")?.GetString() is not (null or "");
+		ServerInfo current = _info;
+		if (current.Name != name || current.PasswordRequired != passwordRequired)
+			_info = new(null, name, passwordRequired);
+	}
+
+	/// <summary>Refresh at most once per second of real time. Call this on the game thread.</summary>
+	public void RefreshIfDue()
+	{
+		long now = Stopwatch.GetTimestamp();
+		if (!IsRefreshDue(_lastRefresh, now, Stopwatch.Frequency))
+			return;
+		_lastRefresh = now;
+		RefreshInfo();
+	}
+
+	internal static bool IsRefreshDue(long? last, long now, long frequency) =>
+		last is not { } previous || now - previous >= frequency;
 
 	public string Describe() =>
 		_tunnel.TunnelId is not { } id ? $"[Join] not ready: tunnel is {_tunnel.State}"
