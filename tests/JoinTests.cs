@@ -19,6 +19,7 @@ static class JoinTests
 		Store();
 		Requests();
 		TunnelReplies();
+		RefreshTiming();
 		if (JoinService.FormatAddress(1UL << 56 | 4UL << 52 | 456UL << 32 | 123) != "[A:1:123:456]"
 			|| JoinService.FormatAddress(1UL << 56 | 1UL << 52 | 1UL << 32 | 123) != null || JoinService.FormatAddress(0) != null)
 			throw new Exception("Join: Steam address");
@@ -65,6 +66,17 @@ static class JoinTests
 		}
 		foreach (string bad in (string[])["", "abcdefgh234", "abcdefgh2341", "ABCDEFGH2345"])
 			Fails<FormatException>(() => Invite.Encode(bad));
+	}
+
+	private static void RefreshTiming()
+	{
+		const long second = 1_000_000;
+		Check(JoinService.IsRefreshDue(null, 0, second), "first refresh");
+		Check(!JoinService.IsRefreshDue(5 * second, 5 * second, second), "same instant");
+		Check(!JoinService.IsRefreshDue(5 * second, 6 * second - 1, second), "less than a second");
+		Check(JoinService.IsRefreshDue(5 * second, 6 * second, second), "one second later");
+		Check(JoinService.IsRefreshDue(5 * second, 8 * second, second), "much later");
+		Check(!JoinService.IsRefreshDue(5 * second, 4 * second, second), "clock went backwards");
 	}
 
 	private static string FindRoot()

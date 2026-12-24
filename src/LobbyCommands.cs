@@ -119,7 +119,11 @@ public sealed partial class Plugin
 	public void CmdReloadStatus(Caller caller) => caller.Reply(HotReload.Describe(_lobby.Phase));
 
 	[Command("invite", ServerOnly = true, ConsoleOnly = true, Description = "Show the invite code, or why there is none yet")]
-	public void CmdInvite(Caller caller) => caller.Reply(_join?.Describe() ?? "[Join] off: OpenTunnel is not set up");
+	public void CmdInvite(Caller caller)
+	{
+		_join?.RefreshInfo();
+		caller.Reply(_join?.Describe() ?? "[Join] off: OpenTunnel is not set up");
+	}
 
 	[Command("lobbyhelp", Description = "Show Custom Match lobby commands")]
 	public void CmdLobbyHelp(Caller caller) => _lobby.HandleHelp(caller);

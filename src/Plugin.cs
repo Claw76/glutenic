@@ -100,6 +100,7 @@ public sealed partial class Plugin : DeadworksPluginBase
 		if (!simulating)
 			return;
 
+		_join?.RefreshIfDue();
 		if (!Server.IsChangingLevel)
 			_match?.Tick();
 	}
