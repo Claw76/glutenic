@@ -31,7 +31,8 @@ if subprocess.run(["podman", "container", "exists", "glutenic-brawl"], check=Fal
          "{{range .Mounts}}{{println .Source}}{{end}}", "glutenic-brawl"],
         text=True,
     ).split("\n")  # fmt: skip
-    if not any(mounts) or str(target.resolve()) in mounts:
+    # Resolve both, because /home can be a link to /var/home.
+    if not any(mounts) or target.resolve() in [Path(mount).resolve() for mount in mounts if mount]:
         raise SystemExit("Stop the server before refreshing the game copy.")
 manifest = (source.parents[1] / "appmanifest_1422450.acf").read_text()
 tracking = (
