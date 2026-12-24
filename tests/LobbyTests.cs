@@ -23,6 +23,7 @@ public static class LobbyTests
 		TestHost();
 		TestSourceOffer();
 		TestLastHumanDisconnect();
+		TestEmptyMatchWait();
 		TestExplicitLifecycleTransitions();
 		TestGameStatePolicy();
 		TestTeamVariantPresetsAndAdminUi();
@@ -487,6 +488,32 @@ public static class LobbyTests
 		state.RemoveMember(0);
 		Assert(state.TryTransition(LobbyEvent.MatchEnded, out _), "End match");
 		Assert(state.ShouldReloadAfterDisconnect(2), "Last human after match");
+	}
+
+	private static void TestEmptyMatchWait()
+	{
+		const long left = 5000, end = left + EmptyMatchWait.GraceMs;
+		EmptyMatchWait Waiting(LobbyPhase phase = LobbyPhase.InMatch)
+		{
+			var started = new EmptyMatchWait();
+			Assert(!started.LastPlayerLeft(phase, left), $"{phase} waits for the player");
+			return started;
+		}
+
+		var wait = new EmptyMatchWait();
+		Assert(!wait.IsOver(long.MaxValue) && !wait.PlayerConnecting(left) && wait.Deadline == null, "Nothing to wait for");
+		Assert(wait.LastPlayerLeft(LobbyPhase.PostGame, left) && wait.Deadline == null, "A finished match reloads at once");
+		Assert(Waiting(LobbyPhase.Starting).Deadline == end, "A starting match waits too");
+
+		wait = Waiting();
+		Assert(!wait.IsOver(end - 1) && !wait.PlayerConnecting(end - 1), "Return in time");
+		Assert(!wait.IsOver(end) && wait.IsOver(end - 1 + EmptyMatchWait.GraceMs), "Loading gets the full time, dropping out ends the match");
+		wait.Cancel();
+		Assert(!wait.IsOver(long.MaxValue), "Being back, a manual reload or a map change ends the wait");
+		Assert(!wait.LastPlayerLeft(LobbyPhase.InMatch, end) && wait.Deadline == end + EmptyMatchWait.GraceMs, "A second disconnect waits again");
+
+		wait = Waiting();
+		Assert(wait.IsOver(end) && wait.PlayerConnecting(end), "Return too late, also after hibernation");
 	}
 
 	private static void TestExplicitLifecycleTransitions()

@@ -37,6 +37,8 @@ public sealed class LobbyController
 
 	internal LobbySettingsCommands Settings { get; }
 
+	internal EmptyMatchWait EmptyMatch { get; } = new();
+
 	public bool IsEnabled => _enabled;
 
 	public LobbyPhase Phase => _state.Phase;
@@ -47,6 +49,7 @@ public sealed class LobbyController
 	{
 		session.Lobby = _state.Save();
 		session.OpenLobbies = [.. _ui.OpenSlots];
+		session.EmptyMatchDeadline = EmptyMatch.Deadline;
 	}
 
 	internal void OnLoad(bool isReload, ITimer timer, SavedSession? saved)
@@ -106,6 +109,7 @@ public sealed class LobbyController
 	private void Resume(SavedSession saved, ITimer timer)
 	{
 		_state.Restore(saved.Lobby);
+		EmptyMatch.Restore(saved.EmptyMatchDeadline);
 		foreach (var member in _state.Members.ToList())
 		{
 			if (!Players.IsConnected(member.Slot))
@@ -123,6 +127,7 @@ public sealed class LobbyController
 	{
 		_poll?.Cancel();
 		_postGameReturn?.Cancel();
+		EmptyMatch.Cancel();
 		_ui.CloseAll();
 		GameRules.MatchStartOnAnyMap = false;
 		EngineSettings.SetMatchIntroForced(false);
@@ -137,6 +142,7 @@ public sealed class LobbyController
 		if (!_enabled)
 			return;
 
+		EmptyMatch.Cancel();
 		_state.ClearAll(keepRoster: true);
 		PrepareMap();
 		Transition(LobbyEvent.MapStartup);
@@ -213,12 +219,21 @@ public sealed class LobbyController
 		return false;
 	}
 
+	/// <summary>Runs before the player enters the game. Bots skip it.</summary>
+	public void OnClientConnect()
+	{
+		if (EmptyMatch.PlayerConnecting(Environment.TickCount64))
+			ReloadLobby("Nobody returned in time");
+	}
+
 	public void OnClientFullConnect(ClientFullConnectEvent args)
 	{
 		if (!_enabled || args.Controller is not { } controller)
 			return;
 
 		var member = Track(controller);
+		if (!member.IsBot)
+			EmptyMatch.Cancel();
 		member.HasBootstrap = !controller.IsBot && UI.HasClientBootstrap(controller.Slot);
 
 		Console.WriteLine($"[BrawlLobby] Player joined slot={controller.Slot} name={member.Name} bot={member.IsBot} bootstrap={member.HasBootstrap}");
@@ -243,13 +258,17 @@ public sealed class LobbyController
 		if (!_enabled)
 			return;
 
-		bool reload = !args.IsMapChange && !Server.IsChangingLevel
+		bool lastPlayer = !args.IsMapChange && !Server.IsChangingLevel
 			&& _state.ShouldReloadAfterDisconnect(args.Slot);
 		_ui.ForgetSlot(args.Slot);
 		if (_state.RemoveMember(args.Slot) && _state.Phase == LobbyPhase.Lobby)
 			RefreshAllUi();
-		if (reload)
+		if (!lastPlayer)
+			return;
+		if (EmptyMatch.LastPlayerLeft(_state.Phase, Environment.TickCount64))
 			ReloadLobby("Last player disconnected");
+		else
+			Console.WriteLine($"[BrawlLobby] Last player disconnected; keeping the match for {EmptyMatchWait.GraceMs / 1000}s");
 	}
 
 	public HookResult OnClientConCommand(ClientConCommandEvent args)
@@ -283,6 +302,8 @@ public sealed class LobbyController
 
 	private void PollLobby()
 	{
+		if (EmptyMatch.IsOver(Environment.TickCount64))
+			ReloadLobby("Nobody returned in time");
 		if (_state.Phase != LobbyPhase.Lobby || Server.IsChangingLevel)
 			return;
 
@@ -541,6 +562,7 @@ public sealed class LobbyController
 		Console.WriteLine($"[BrawlLobby] {reason}; reloading {map}");
 		_state.SaveRoster();
 		_postGameReturn?.Cancel();
+		EmptyMatch.Cancel();
 		EngineSettings.SetMatchIntroForced(false);
 		EngineSettings.ResetHostTimescale();
 		_ui.CloseAll();
