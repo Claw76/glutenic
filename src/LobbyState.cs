@@ -327,15 +327,12 @@ public sealed partial class LobbyState
 		error = next == null ? $"Invalid lobby transition {Phase} --{evt}-->" : "";
 		if (next is not { } phase)
 			return false;
+		// A new match forgets everyone from before it.
+		if (Phase == LobbyPhase.Lobby && phase != LobbyPhase.Lobby)
+			_returning.Clear();
 		Phase = phase;
 		if (Phase == LobbyPhase.InMatch && !_members.Values.Any(IsChosenHost))
 			_chosenHost = 0;
-		if (Phase == LobbyPhase.InMatch)
-		{
-			_returning.Clear();
-			if (!_members.Values.Any(IsChosenHost))
-				_chosenHost = 0;
-		}
 		return true;
 	}
 
@@ -408,10 +405,10 @@ public sealed partial class LobbyState
 	/// <param name="mapChange">The player is expected back, so a chosen host stays chosen.</param>
 	public bool RemoveMember(int slot, bool mapChange = false)
 	{
-		if (!_members.Remove(slot, out var removed))
+		if (!_members.Remove(slot, out var member))
 			return false;
-		if (!mapChange && IsChosenHost(removed))
-			_chosenHost = 0;
+		if (Phase != LobbyPhase.Lobby && !member.IsBot && member.SteamId != 0)
+			_returning[member.SteamId] = member;
 		if (!mapChange && IsChosenHost(member))
 			_chosenHost = 0;
 		foreach (var viewer in Members)

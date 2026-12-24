@@ -259,8 +259,8 @@ public sealed class LobbyController
 		if (!_enabled)
 			return;
 
-		bool lastPlayer = !args.IsMapChange && !Server.IsChangingLevel
-			&& _state.ShouldReloadAfterDisconnect(args.Slot);
+		bool mapChange = args.IsMapChange || Server.IsChangingLevel;
+		bool lastPlayer = !mapChange && _state.ShouldReloadAfterDisconnect(args.Slot);
 		_ui.ForgetSlot(args.Slot);
 		if (_state.RemoveMember(args.Slot, mapChange) && _state.Phase == LobbyPhase.Lobby)
 			RefreshAllUi();
