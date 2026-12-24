@@ -9,6 +9,7 @@ internal static class HotReloadTests
 	{
 		TestLobby();
 		TestRosterChecks();
+		TestAwayPlayer();
 		TestLootboxes();
 		TestControlWindow();
 		TestValidity();
@@ -86,6 +87,22 @@ internal static class HotReloadTests
 		Assert(restored.Settings.Mayhem == MayhemPolicy.Defaults, "Unknown Mayhem controls are ignored, new ones use defaults");
 	}
 
+	private static void TestAwayPlayer()
+	{
+		var state = new LobbyState();
+		state.TrySetMayhemEnabled(true, out _);
+		state.AddOrUpdateMember(0, 1000, "Ana", false, 42);
+		state.TryJoinTeam(0, LobbyTeam.Amber, 2, out _);
+		state.TrySelectHero(0, Heroes.Haze, out _);
+		Assert(state.EditOverride("#0", "charge", "2.5", out string message), message);
+		state.TryTransition(LobbyEvent.MatchStarted, out _);
+		state.RemoveMember(0);
+
+		var restored = Reload(state);
+		Assert(restored.AddOrUpdateMember(3, 1000, "Ana", false, 99) is { ConnectedAtTicks: 42, Hero: Heroes.Haze, IsAssigned: false }
+			&& restored.TargetSettings("#3").ChargeSpeed == 2.5, "A player who is away survives a reload");
+	}
+
 	private static void TestLootboxes()
 	{
 		var item = LootboxTests.Synthetic[0];
@@ -156,7 +173,7 @@ internal static class HotReloadTests
 
 		// A snapshot from older code lacks new fields and may contain removed ones.
 		var old = HotReload.Decode("""{"Map":"dl_midtown","Removed":1,"Lobby":{"Map":"dl_midtown","Rules":1}}""");
-		Assert(old.Lobby.ChristmasBroker && old.Lobby.Members.Count == 0 && old.Match.Shop == null, "Missing fields use defaults");
+		Assert(old.Lobby.ChristmasBroker && old.Lobby.Members.Count == 0 && old.Lobby.Returning.Count == 0 && old.Match.Shop == null, "Missing fields use defaults");
 	}
 
 	private static SavedSession Session(LobbyState state) => new() { Lobby = state.Save() };

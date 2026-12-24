@@ -64,6 +64,7 @@ public sealed partial class LobbyState
 	public string? HarborUnavailableReason { get; private set; } = "Harbor installation is not verified.";
 
 	private readonly Dictionary<int, LobbyMember> _members = new();
+	// Players who are not here, by Steam ID because slots are reused.
 	private readonly Dictionary<ulong, LobbyMember> _returning = [];
 	public bool CcProtection { get; private set; }
 	public bool RareCorruption { get; private set; }
@@ -320,9 +321,10 @@ public sealed partial class LobbyState
 		error = next == null ? $"Invalid lobby transition {Phase} --{evt}-->" : "";
 		if (next is not { } phase)
 			return false;
-		Phase = phase;
-		if (Phase == LobbyPhase.InMatch)
+		// A new match forgets everyone from before it.
+		if (Phase == LobbyPhase.Lobby && phase != LobbyPhase.Lobby)
 			_returning.Clear();
+		Phase = phase;
 		return true;
 	}
 
@@ -330,10 +332,13 @@ public sealed partial class LobbyState
 	// slot for a returning client: slot numbers can change across map loads.
 	public void SaveRoster()
 	{
-		_returning.Clear();
 		foreach (var member in Members)
 			if (!member.IsBot && member.SteamId != 0)
 				_returning[member.SteamId] = member;
+		// Someone who already left keeps overrides and seniority, but no place.
+		foreach (var away in _returning.Values)
+			if (GetMember(away.Slot) != away)
+				(away.Team, away.TeamRow, away.Hero) = (LobbyTeam.Unassigned, -1, null);
 	}
 
 	public void ClearAll(bool keepRoster = false)
@@ -371,9 +376,11 @@ public sealed partial class LobbyState
 		RemoveMember(slot);
 		var member = new LobbyMember(slot, steamId, name, isBot, nowTicks);
 		_members[slot] = member;
-		if (!isBot && Phase == LobbyPhase.Lobby && _returning.Remove(steamId, out var saved))
+		if (!isBot && _returning.Remove(steamId, out var saved))
 		{
-			TryJoinTeam(slot, saved.Team, saved.TeamRow < MaxTeamSize ? saved.TeamRow : -1, out _);
+			// During a match the engine decides the team.
+			if (Phase == LobbyPhase.Lobby)
+				TryJoinTeam(slot, saved.Team, saved.TeamRow < MaxTeamSize ? saved.TeamRow : -1, out _);
 			member.Hero = saved.Hero;
 			member.ConnectedAtTicks = saved.ConnectedAtTicks;
 			foreach (var entry in saved.MayhemOverrides)
@@ -384,8 +391,10 @@ public sealed partial class LobbyState
 
 	public bool RemoveMember(int slot)
 	{
-		if (!_members.Remove(slot))
+		if (!_members.Remove(slot, out var member))
 			return false;
+		if (Phase != LobbyPhase.Lobby && !member.IsBot && member.SteamId != 0)
+			_returning[member.SteamId] = member;
 		foreach (var viewer in Members)
 			if (viewer.MayhemTarget == $"#{slot}")
 				viewer.MayhemTarget = "all";

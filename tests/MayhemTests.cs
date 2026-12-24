@@ -18,6 +18,7 @@ public static class MayhemTests
 		TestNativePlan();
 		TestLobby();
 		TestConfiguration();
+		TestReconnect();
 		Console.WriteLine("Passed Total Mayhem policy and lobby tests.");
 	}
 
@@ -145,6 +146,26 @@ public static class MayhemTests
 		var lootMayhem = current with { Lootboxes = new() };
 		Assert(state.TryConfigure(lootMayhem, out _) && state.Settings == lootMayhem,
 			"Mayhem combines cleanly with Lootboxes under Normal rules");
+	}
+
+	private static void TestReconnect()
+	{
+		var state = new LobbyState();
+		state.TrySetMayhemEnabled(true, out _);
+		var ana = state.AddOrUpdateMember(0, 101, "Ana", false, 0);
+		state.EditOverride("amber", "reload", "2x", out _);
+		state.EditOverride("#0", "fire", "3x", out _);
+		state.TryTransition(LobbyEvent.MatchStarted, out _);
+		var before = state.ResolveMayhem(LobbyTeam.Amber, ana);
+		state.RemoveMember(0);
+
+		// The pawn can exist before the full connect, so TotalMayhem replans when this value changes.
+		var early = state.ResolveMayhem(LobbyTeam.Amber, state.GetMember(4));
+		var back = state.AddOrUpdateMember(4, 101, "Ana", false, 1);
+		var after = state.ResolveMayhem(LobbyTeam.Amber, back);
+		Assert(early != after && after == before && after is { FireRate: 3, ReloadSpeed: 2 }, "Reconnect restores the pawn's settings");
+		var other = state.AddOrUpdateMember(0, 102, "Ben", false, 2);
+		Assert(state.ResolveMayhem(LobbyTeam.Amber, other) == early, "The old slot holds only team settings");
 	}
 
 	public static void CheckControls(UINode tree, MayhemSettings settings, bool admin)
