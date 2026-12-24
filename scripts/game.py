@@ -23,10 +23,18 @@ def find_deadlock() -> Path:
 
 
 source = find_deadlock()
-if subprocess.run(["podman", "container", "exists", "glutenic-brawl"], check=False).returncode != 1:
-    raise SystemExit("Stop the server before refreshing the game copy.")
-manifest = (source.parents[1] / "appmanifest_1422450.acf").read_text()
 target = Path(".local/game")
+# The server of another checkout has its own copy, so only a container that mounts this one counts.
+if subprocess.run(["podman", "container", "exists", "glutenic-brawl"], check=False).returncode != 1:
+    mounts = subprocess.check_output(
+        ["podman", "inspect", "--type", "container", "-f",
+         "{{range .Mounts}}{{println .Source}}{{end}}", "glutenic-brawl"],
+        text=True,
+    ).split("\n")  # fmt: skip
+    # Resolve both, because /home can be a link to /var/home.
+    if not any(mounts) or target.resolve() in [Path(mount).resolve() for mount in mounts if mount]:
+        raise SystemExit("Stop the server before refreshing the game copy.")
+manifest = (source.parents[1] / "appmanifest_1422450.acf").read_text()
 tracking = (
     "https://raw.githubusercontent.com/SteamDatabase/GameTracking-Deadlock/master"
 )

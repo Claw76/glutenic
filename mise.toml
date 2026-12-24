@@ -57,7 +57,7 @@ run = "python3 -B scripts/test_lootboxes.py"
 
 [tasks.test-content]
 description = "Check custom content in isolated offline servers, built by glutenic-host and by the launcher"
-depends = ["sdk"]
+depends = ["build"]
 run = "python3 -B scripts/test_content.py"
 
 [tasks.test-join]
@@ -81,7 +81,11 @@ run = "python3 scripts/stage_harbor.py"
 
 [tasks.test-scripts]
 description = "Run the unit tests of the Python scripts"
-run = "python3 -B tests/test_status.py && python3 -B tests/test_hot_reload.py && python3 -B tests/test_stage_harbor.py"
+run = "python3 -B tests/test_status.py && python3 -B tests/test_hot_reload.py && python3 -B tests/test_stage_harbor.py && python3 -B tests/test_check_updates.py"
+
+[tasks.check-updates]
+description = "Online: compare the pins with the public Deadlock build and Deadworks release"
+run = "python3 -B scripts/check_updates.py"
 
 [tasks.launcher]
 description = "Build Glutenic Launcher debug binary with Rune headless tooling"
