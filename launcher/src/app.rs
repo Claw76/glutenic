@@ -23,7 +23,7 @@ use crate::update::{self, Update, UpdateError};
 
 const RECONNECT_READY: &str = "Reconnect ready — in Deadlock click Play → Reconnect Glutenic";
 
-const WINDOW_SIZE: (f32, f32) = (500.0, 346.0);
+const WINDOW_SIZE: (f32, f32) = (500.0, 354.0);
 const WINDOW_MIN: (f32, f32) = (460.0, 304.0);
 const APP_ID: &str = "dev.glutenic.launcher";
 const PREF_GAME_DIR: &str = "deadlock_game_dir";
