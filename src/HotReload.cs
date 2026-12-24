@@ -12,6 +12,8 @@ internal sealed class SavedSession
 	public EGameState GameState { get; set; }
 	public SavedLobby Lobby { get; set; } = new();
 	public List<int> OpenLobbies { get; set; } = [];
+	/// <summary>See <see cref="EmptyMatchWait"/>. The clock belongs to the process, so it goes on after a reload.</summary>
+	public long? EmptyMatchDeadline { get; set; }
 	public SavedMatch Match { get; set; } = new();
 }
 

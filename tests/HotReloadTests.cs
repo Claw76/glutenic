@@ -11,6 +11,7 @@ internal static class HotReloadTests
 		TestRosterChecks();
 		TestLootboxes();
 		TestControlWindow();
+		TestEmptyMatchWait();
 		TestValidity();
 		Console.WriteLine("Passed hot reload snapshot tests.");
 	}
@@ -144,6 +145,21 @@ internal static class HotReloadTests
 		Assert(ControlWindow.Load(immune.Save(1)).Save(1).ImmuneUntil == immune.Save(1).ImmuneUntil, "Immunity survives");
 	}
 
+	private static void TestEmptyMatchWait()
+	{
+		static EmptyMatchWait Reload(EmptyMatchWait wait)
+		{
+			var restored = new EmptyMatchWait();
+			restored.Restore(HotReload.Decode(HotReload.Encode(new SavedSession { EmptyMatchDeadline = wait.Deadline })).EmptyMatchDeadline);
+			return restored;
+		}
+		var wait = new EmptyMatchWait();
+		Assert(Reload(wait).Deadline == null, "No wait stays no wait");
+		wait.LastPlayerLeft(LobbyPhase.InMatch, 1000);
+		var restored = Reload(wait);
+		Assert(!restored.IsOver(1000 + EmptyMatchWait.GraceMs - 1) && restored.IsOver(1000 + EmptyMatchWait.GraceMs), "The deadline survives");
+	}
+
 	private static void TestValidity()
 	{
 		var session = new SavedSession { Schema = HotReload.Schema, Map = "dl_midtown", Rules = 5, Time = 100 };
@@ -156,7 +172,7 @@ internal static class HotReloadTests
 
 		// A snapshot from older code lacks new fields and may contain removed ones.
 		var old = HotReload.Decode("""{"Map":"dl_midtown","Removed":1,"Lobby":{"Map":"dl_midtown","Rules":1}}""");
-		Assert(old.Lobby.ChristmasBroker && old.Lobby.Members.Count == 0 && old.Match.Shop == null, "Missing fields use defaults");
+		Assert(old.Lobby.ChristmasBroker && old.Lobby.Members.Count == 0 && old.Match.Shop == null && old.EmptyMatchDeadline == null, "Missing fields use defaults");
 	}
 
 	private static SavedSession Session(LobbyState state) => new() { Lobby = state.Save() };

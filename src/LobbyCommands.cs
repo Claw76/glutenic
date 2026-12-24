@@ -11,6 +11,12 @@ public sealed partial class Plugin
 		_match?.OnGameStateChanged(newState);
 	}
 
+	public override bool OnClientConnect(ClientConnectEvent args)
+	{
+		_lobby.OnClientConnect();
+		return true;
+	}
+
 	public override void OnClientFullConnect(ClientFullConnectEvent args)
 	{
 		if (args.Controller is { } controller)
