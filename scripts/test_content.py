@@ -117,6 +117,8 @@ if __name__ == "__main__":
                 "citadel_spawn_practice_bots 1\ncitadel_spawn_practice_bots_count 2\n",
                 build=False,
                 podman_args=podman_args,
+                # glutenic-host refuses a gameinfo.gi without the network settings.
+                sdr=podman_args is hosted,
             )
 
         runs = {"glutenic-host": pool.submit(probe, verify, hosted),

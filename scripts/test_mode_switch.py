@@ -81,6 +81,7 @@ def run_probe(
     build: bool = True,
     podman_args: tuple[str, ...] = (),
     online: bool = False,
+    sdr: bool = False,
 ) -> None:
     if build:
         subprocess.run(["dotnet", "build", project, "-c", "Release"], check=True)
@@ -105,7 +106,7 @@ def run_probe(
         for folder in ("deadworks_mods", "deadworks_addons"):
             (citadel / folder).mkdir(parents=True)
         stage_gameinfo(
-            LOCAL / "game/game/citadel/gameinfo.gi", citadel / "gameinfo.gi", sdr=online
+            LOCAL / "game/game/citadel/gameinfo.gi", citadel / "gameinfo.gi", sdr=online or sdr
         )
 
         # Give Podman a private copy-on-write tree to label. Never relabel the
