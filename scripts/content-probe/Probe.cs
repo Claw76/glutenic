@@ -77,8 +77,14 @@ public sealed class Probe : DeadworksPluginBase
 		}
 		if (_step == 1)
 		{
-			_bot = Players.GetAll().FirstOrDefault(player => player.GetHeroPawn() is { IsValid: true });
-			_bot?.SelectHero(Heroes.Haze);
+			// Bots pick random heroes. If one already plays Haze, no other bot can select her.
+			var bots = Players.GetAll().Where(player => player.GetHeroPawn() is { IsValid: true }).ToList();
+			_bot = bots.Find(player => player.GetHeroPawn()!.HeroID == Heroes.Haze);
+			if (_bot == null)
+			{
+				_bot = bots.FirstOrDefault();
+				_bot?.SelectHero(Heroes.Haze);
+			}
 			_next += 2;
 			return _bot != null;
 		}
