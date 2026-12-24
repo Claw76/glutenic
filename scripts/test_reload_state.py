@@ -126,14 +126,33 @@ def check_normal(name: str) -> None:
         "dw_lootboxes brawl tier",
         "dw_ccguard",
         "dw_christmas",
+        "dw_preset save Probe",
     ):
         console(name, *command.split())
     before = state(name)
     lobby = before["saved"]["Lobby"]
     if not (lobby["Mayhem"] and lobby["Lootboxes"] and lobby["CcProtection"]):
         raise SystemExit(f"Lobby setup failed: {lobby}")
+    expect(name, "dw_host", "no lobby host yet")
+    expect(name, f"dw_host #{lobby['Members'][0]['Slot']}", "Bots cannot be the lobby host")
     reload(new)
     same("lobby settings and roster", before, state(name), "new")
+
+    # The new build reads the file that the old one wrote.
+    for command in (
+        "dw_ccguard",
+        "dw_christmas",
+        "dw_lootboxes off",
+        "dw_mayhem amber ultimate 1",
+        "dw_mayhem fire 3",
+    ):
+        console(name, *command.split())
+    changed = state(name)["saved"]["Lobby"]
+    if changed["Lootboxes"] or changed["CcProtection"] or changed == lobby:
+        raise SystemExit(f"Lobby changes failed: {changed}")
+    expect(name, "dw_preset list", r"Presets \(1/20\)(?s:.*)probe")
+    console(name, "dw_preset", "load", "PROBE")
+    same("preset restores every setting", before, state(name), "new")
 
     console(name, "dw_start")
     expect(name, "dw_reloadstatus", r"ready schema=\d+ phase=InMatch")

@@ -88,6 +88,9 @@ public sealed partial class Plugin
 	[Command("rematch", "end", "endgame", "resetlobby", Description = "End the match and return everyone to the Custom Match lobby")]
 	public void CmdRematch(Caller caller) => _lobby.HandleRematch(caller);
 
+	[Command("host", Description = "Show the lobby host, or hand the role over (/host <player name or #slot>)")]
+	public void CmdHost(Caller caller, params string[] player) => _lobby.HandleHost(caller, string.Join(' ', player));
+
 	[Command("variants", "brawlmode", Permission = LobbyController.VariantConfigPermission, Description = "Admin: set team item variants (/variants <default|corrupted|enhanced|vanilla> or <amber|sapphire> <variant>)")]
 	public void CmdVariants(Caller caller, params string[] args) => _lobby.Settings.ItemVariants(caller, args);
 
@@ -108,6 +111,9 @@ public sealed partial class Plugin
 
 	[Command("harborbalance", "hbalance", Permission = LobbyController.VariantConfigPermission, Description = "Admin: toggle optional Harbor trooper/vault balance (/harborbalance [on|off])")]
 	public void CmdHarborBalance(Caller caller, params string[] args) => _lobby.Settings.HarborBalance(caller, args);
+
+	[Command("preset", "presets", Permission = LobbyController.VariantConfigPermission, Description = "Admin: keep match settings across server restarts (/preset <save|load|delete> <name> or /preset list)")]
+	public void CmdPreset(Caller caller, params string[] args) => _lobby.Settings.Preset(caller, args);
 
 	[Command("mayhem", Description = "Show Total Mayhem settings (admin: /mayhem <on|off|reset> or /mayhem set <control> <value>)")]
 	public void CmdMayhem(Caller caller, params string[] args) => _lobby.Settings.Mayhem(caller, args);

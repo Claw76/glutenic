@@ -2,6 +2,7 @@ LootboxCatalog.Use(LootboxTests.Synthetic);
 MayhemTests.Run();
 MatchTests.Run();
 HotReloadTests.Run();
+PresetTests.Run();
 ContentTests.Run();
 JoinTests.Run();
 LobbyTests.RunAll();

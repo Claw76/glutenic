@@ -1,6 +1,7 @@
 using DeadworksManaged.Api;
 
-internal sealed class SavedLobby
+/// <summary>Match settings without players. A hot reload snapshot and a saved preset both contain them.</summary>
+internal class SavedSettings
 {
 	public string Map { get; set; } = "";
 	public MatchRules Rules { get; set; }
@@ -14,9 +15,14 @@ internal sealed class SavedLobby
 	public TeamItemVariant SapphireVariant { get; set; }
 	public Dictionary<string, double> AmberMayhem { get; set; } = [];
 	public Dictionary<string, double> SapphireMayhem { get; set; } = [];
+}
+
+internal sealed class SavedLobby : SavedSettings
+{
 	public LobbyPhase Phase { get; set; }
 	public List<SavedMember> Members { get; set; } = [];
 	public List<SavedMember> Returning { get; set; } = [];
+	public ulong ChosenHost { get; set; }
 }
 
 internal sealed class SavedMember
@@ -39,34 +45,42 @@ internal sealed class SavedMember
 
 public sealed partial class LobbyState
 {
-	internal SavedLobby Save() => new()
+	internal SavedSettings SaveSettings() => SaveSettings(new SavedSettings());
+
+	private T SaveSettings<T>(T saved) where T : SavedSettings
 	{
-		Map = Settings.Target.Map,
-		Rules = Settings.Target.Rules,
-		Lootboxes = Settings.Lootboxes,
-		Mayhem = Settings.Mayhem is { } mayhem
-			? MayhemPolicy.Controls.ToDictionary(c => c.Key, c => MayhemPolicy.GetValue(mayhem, c.Key)) : null,
-		HarborBalance = Settings.HarborBalance != null,
-		CcProtection = CcProtection,
-		RareCorruption = RareCorruption,
-		ChristmasBroker = ChristmasBroker,
-		AmberVariant = AmberVariant,
-		SapphireVariant = SapphireVariant,
-		AmberMayhem = _amber,
-		SapphireMayhem = _sapphire,
+		saved.Map = Settings.Target.Map;
+		saved.Rules = Settings.Target.Rules;
+		saved.Lootboxes = Settings.Lootboxes;
+		saved.Mayhem = Settings.Mayhem is { } mayhem
+			? MayhemPolicy.Controls.ToDictionary(c => c.Key, c => MayhemPolicy.GetValue(mayhem, c.Key)) : null;
+		saved.HarborBalance = Settings.HarborBalance != null;
+		saved.CcProtection = CcProtection;
+		saved.RareCorruption = RareCorruption;
+		saved.ChristmasBroker = ChristmasBroker;
+		saved.AmberVariant = AmberVariant;
+		saved.SapphireVariant = SapphireVariant;
+		saved.AmberMayhem = new(_amber);
+		saved.SapphireMayhem = new(_sapphire);
+		return saved;
+	}
+
+	internal SavedLobby Save() => SaveSettings(new SavedLobby
+	{
 		Phase = Phase,
 		Members = _members.Values.Select(Save).ToList(),
+		ChosenHost = _chosenHost,
 		Returning = _returning.Values.Select(Save).ToList(),
-	};
+	});
 
-	/// <summary>Replaces the whole lobby, including settings that are locked during a match.</summary>
-	internal void Restore(SavedLobby saved)
+	private static MatchSettings ReadMatch(SavedSettings saved) => new(
+		MatchTarget.Find(saved.Map, saved.Rules),
+		saved.Lootboxes,
+		saved.Mayhem == null ? null : ApplyControls(MayhemPolicy.Defaults, saved.Mayhem),
+		saved.HarborBalance ? new HarborBalanceSettings() : null);
+
+	private void RestoreRules(SavedSettings saved)
 	{
-		Settings = new MatchSettings(
-			MatchTarget.Find(saved.Map, saved.Rules),
-			saved.Lootboxes,
-			saved.Mayhem == null ? null : ApplyControls(MayhemPolicy.Defaults, saved.Mayhem),
-			saved.HarborBalance ? new HarborBalanceSettings() : null);
 		CcProtection = saved.CcProtection;
 		RareCorruption = saved.RareCorruption;
 		ChristmasBroker = saved.ChristmasBroker;
@@ -74,9 +88,17 @@ public sealed partial class LobbyState
 		SapphireVariant = saved.SapphireVariant;
 		CopyControls(saved.AmberMayhem, _amber);
 		CopyControls(saved.SapphireMayhem, _sapphire);
+	}
+
+	/// <summary>Replaces the whole lobby, including settings that are locked during a match.</summary>
+	internal void Restore(SavedLobby saved)
+	{
+		Settings = ReadMatch(saved);
+		RestoreRules(saved);
 		Phase = saved.Phase;
 
 		ClearAll();
+		_chosenHost = saved.ChosenHost;
 		foreach (var member in saved.Members)
 		{
 			_members[member.Slot] = Load(member);

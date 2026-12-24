@@ -21,6 +21,7 @@ public static class LobbyTests
 		TestShuffleWithinTeams();
 		TestHeroLookup();
 		TestHost();
+		TestHostHandover();
 		TestSourceOffer();
 		TestLastHumanDisconnect();
 		TestEmptyMatchWait();
@@ -472,6 +473,89 @@ public static class LobbyTests
 		Assert(Hosts() == "4", "The host stays the same after a map change");
 		state.RemoveMember(4);
 		Assert(Hosts() == "1", "The next player takes over");
+	}
+
+	private static void TestHostHandover()
+	{
+		var state = new LobbyState();
+		static bool NoAdmin(int slot) => false;
+		string Host(Func<int, bool> isAdmin = null) => string.Join(",",
+			state.Members.Where(m => state.IsHost(m.Slot, isAdmin ?? NoAdmin)).Select(m => m.Name));
+		void Refused(string query, string expected, Func<int, bool> isAdmin = null)
+		{
+			string before = Host(isAdmin);
+			Assert(!state.TryHandOverHost(query, isAdmin ?? NoAdmin, out string message) && message.Contains(expected)
+				&& Host(isAdmin) == before, $"/host {query} is refused with '{expected}', got '{message}'");
+		}
+		void HandOver(string query, string name) =>
+			Assert(state.TryHandOverHost(query, NoAdmin, out string message) && message.Contains(name) && Host() == name, message);
+
+		Assert(state.DescribeHost(NoAdmin).Contains("no lobby host"), "An empty lobby has no host");
+		state.AddOrUpdateMember(0, 0, "Bot Ben", true, 0);
+		state.AddOrUpdateMember(1, 10, "Ana", false, 1);
+		state.AddOrUpdateMember(2, 20, "Anabel", false, 2);
+		state.AddOrUpdateMember(3, 30, "Ben Two", false, 3);
+		state.AddOrUpdateMember(4, 40, "Annika", false, 4);
+		state.AddOrUpdateMember(5, 0, "No ID", false, 5);
+		Assert(state.DescribeHost(NoAdmin).Contains("Ana."), "Say who hosts");
+
+		Refused("an", "#1 Ana, #2 Anabel, #4 Annika");
+		Refused("zed", "Players: #1 Ana, #2 Anabel, #3 Ben Two, #4 Annika");
+		Refused("#9", "Players: ");
+		Refused("#", "Players: ");
+		Refused("Bot Ben", "Bots");
+		Refused("#0", "Bots");
+		Refused("ANA", "already");
+		Refused("no id", "no Steam ID");
+		// Admins stay hosts, and the reason says why a handover would do nothing.
+		Refused("#3", "admin", slot => slot == 4);
+		Assert(Host(slot => slot == 4) == "Annika" && state.DescribeHost(slot => slot == 4).Contains("admins host the lobby: Annika"),
+			"A connected admin hosts");
+
+		HandOver("ben", "Ben Two"); // The bot's name matches too, but bots do not count.
+		HandOver("#2", "Anabel");
+		HandOver("ana", "Ana");
+		HandOver("Annika", "Annika");
+		Assert(state.GetMember(1)!.ConnectedAtTicks == 1 && state.GetMember(4)!.ConnectedAtTicks == 4, "Join times stay");
+		Assert(Host(slot => slot == 1) == "Ana" && Host() == "Annika", "An admin overrides the choice only while connected");
+
+		// A rematch disconnects everyone. Players return in other slots and any order.
+		void ChangeMap()
+		{
+			state.SaveRoster();
+			foreach (int slot in state.Members.Select(m => m.Slot).ToList())
+				state.RemoveMember(slot, mapChange: true);
+			state.ClearAll(keepRoster: true);
+			state.TryTransition(LobbyEvent.MapStartup, out _);
+		}
+		ChangeMap();
+		state.AddOrUpdateMember(1, 10, "Ana", false, 50);
+		Assert(Host() == "Ana", "The old rule applies until the chosen host is back");
+		state.AddOrUpdateMember(7, 40, "Annika", false, 60);
+		Assert(Host() == "Annika", "The choice survives a rematch");
+		state.TryTransition(LobbyEvent.MatchStarted, out _);
+		Assert(Host() == "Annika", "The choice survives a match start");
+
+		// Leaving ends the choice, also when the player comes back.
+		state.RemoveMember(7);
+		Assert(Host() == "Ana", "The old rule applies again");
+		state.AddOrUpdateMember(7, 40, "Annika", false, 70);
+		Assert(Host() == "Ana", "Reconnecting does not restore the choice");
+
+		// A chosen host who does not return from a map change loses the role with the next match or map.
+		foreach (bool start in new[] { true, false })
+		{
+			HandOver("Annika", "Annika");
+			ChangeMap();
+			state.AddOrUpdateMember(1, 10, "Ana", false, 80);
+			if (start)
+				state.TryTransition(LobbyEvent.MatchStarted, out _);
+			else
+				ChangeMap();
+			state.AddOrUpdateMember(1, 10, "Ana", false, 90);
+			state.AddOrUpdateMember(7, 40, "Annika", false, 100);
+			Assert(Host() == "Ana", $"The choice ends without its player (start={start})");
+		}
 	}
 
 	private static void TestLastHumanDisconnect()
