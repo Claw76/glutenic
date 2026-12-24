@@ -467,8 +467,19 @@ public static class LobbyTests
 
 	private static void TestHarborAvailabilityAndSelection()
 	{
-		var state = new LobbyState();
 		var harbor = new MatchSettings(MatchTarget.Harbor);
+		LobbyState Started(string? maps) => new LobbyController(
+			ServerOptions.Read(key => key == "GLUTENIC_MAPS" ? maps : null)).State;
+		foreach (string? maps in new[] { null, "", "dl_other" })
+		{
+			var off = Started(maps);
+			off.SetHarborAvailability(true);
+			Assert(!off.IsHarborAvailable && !off.TryConfigure(harbor, out string offReason)
+				&& offReason.Contains("GLUTENIC_MAPS=dl_harbor") && off.Settings.Target == MatchTarget.Midtown,
+				"Refuse Harbor when it is installed but the host did not enable it");
+		}
+
+		var state = Started("dl_harbor");
 		var midtown = new MatchSettings(MatchTarget.Midtown);
 		Assert(!state.IsHarborAvailable, "Harbor defaults to unavailable until verified");
 		Assert(!state.TryConfigure(harbor, out string missingReason) && missingReason.Contains("Harbor"),

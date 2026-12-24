@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -23,6 +24,7 @@ static class ContentTests
 		ScalesBonuses();
 		CorruptedItems();
 		ClientFiles();
+		HostUsesStartedMaps();
 		Console.WriteLine("Content tests passed.");
 	}
 
@@ -147,9 +149,13 @@ static class ContentTests
 		Fails(() => content.File("panorama/scripts/a.vjs_c", []), "Two plugins");
 		Fails(() => content.Bootstrap(10, "00"), "different Deadworks");
 		var map = new MapFile("1", "https://gamebanana.com/dl/12", "00", 9, "00", 8);
-		Check(!content.Build().ToJson().Contains("\"maps\""), "no maps");
 		content.Map("dl_test", map);
-		Check(Recipe.FromJson(content.Build().ToJson()).Maps!["dl_test"] == map, "maps");
+		Check(!content.Build().ToJson().Contains("\"maps\""), "maps are off by default");
+		content = new ContentBuilder(game, MapSetting.Parse(" dl_test, "));
+		Fails(() => content.Build(), "Available maps: none");
+		content.Map("dl_test", map);
+		content.Map("dl_unused", map);
+		Check(Recipe.FromJson(content.Build().ToJson()).Maps!.SequenceEqual([new("dl_test", map)]), "enabled maps");
 		Fails(() => content.Map("dl_test", map), "Two plugins");
 		Fails(() => content.Map("../dl_test", map), "may not add");
 		Fails(() => content.Map("dl_other", map with { Url = "https://example.com/dl/12" }), "may not add");
@@ -227,11 +233,79 @@ static class ContentTests
 
 	private static void ClientFiles()
 	{
-		var content = new ContentBuilder(new GameFiles(1, _ => Empty));
-		new ClientContent().Define(content);
+		ContentBuilder Client(string? maps)
+		{
+			var builder = new ContentBuilder(new GameFiles(1, _ => Empty), MapSetting.Parse(maps));
+			new ClientContent().Define(builder);
+			return builder;
+		}
+		var content = Client(null);
 		Check(content.Files.Keys.SequenceEqual(["panorama/scripts/dw_bootstrap.vjs_c", "panorama/scripts/dw_serverbrowser.vjs_c"]),
 			"embedded client files");
 		Check(content.Build().Base?.Version > 0, "bootstrap pin");
-		Check(content.Build().Maps!["dl_harbor"].Url.EndsWith("/1865267"), "map download");
+		Check(content.Build().Maps == null, "Harbor is off by default");
+		Check(Client("dl_harbor").Build().Maps!.Single() is { Key: "dl_harbor" } harbor
+			&& harbor.Value.Url.EndsWith("/1865267"), "map download");
+		Fails(() => Client("dl_harbour").Build(), "Unknown map 'dl_harbour' in GLUTENIC_MAPS. Available maps: dl_harbor");
+	}
+
+	/// <summary>Runs the real glutenic-host with the built plugin on a synthetic game folder.</summary>
+	private static void HostUsesStartedMaps()
+	{
+		string root = FindRoot();
+		string temp = Directory.CreateTempSubdirectory("glutenic-host-test").FullName;
+		try
+		{
+			string game = Directory.CreateDirectory(Path.Combine(temp, "game")).FullName;
+			File.WriteAllText(Path.Combine(game, "steam.inf"), "ServerVersion=1\n");
+			File.WriteAllBytes(Path.Combine(game, "pak01_dir.vpk"), Vpk.Build(new Dictionary<string, byte[]>
+			{
+				[Abilities] = Compile(Abilities, """{"upgrade_test":{}}"""),
+				[Generic] = Compile(Generic, """{"m_vecCorruptedPenaltyDefs":[]}"""),
+				[Heroes] = Compile(Heroes, """{"hero_base":{"m_mapItemDraftBucketing":{}}}"""),
+			}));
+
+			(int Code, string Error) Host(string action, string option, string folder, string? maps)
+			{
+				var start = new ProcessStartInfo("dotnet",
+				[
+					Path.Combine(root, "host/bin/Release/net10.0/glutenic-host.dll"), action, "--game", game,
+					"--plugins", Path.Combine(root, "src/bin/Release/net10.0"), "--sdk", Path.Combine(root, ".local/sdk"),
+					option, Path.Combine(temp, folder),
+				]) { RedirectStandardError = true };
+				start.Environment.Remove(MapSetting.Variable);
+				if (maps != null)
+					start.Environment[MapSetting.Variable] = maps;
+				using var process = Process.Start(start)!;
+				string error = process.StandardError.ReadToEnd();
+				process.WaitForExit();
+				return (process.ExitCode, error);
+			}
+
+			var (code, error) = Host("build", "--out", "unknown", "dl_harbour");
+			Check(code == 1 && error.Contains("Unknown map 'dl_harbour'"), $"unknown map: {error}");
+			foreach (string? started in (string?[])[null, "dl_harbor"])
+			{
+				string folder = started ?? "none";
+				(code, error) = Host("build", "--out", folder, started);
+				Check(code == 0, $"build with maps '{started}': {error}");
+				string path = Path.Combine(temp, folder, "glutenic-recipe.json");
+				string recipe = File.ReadAllText(path);
+				Check(Recipe.FromJson(recipe).Maps?.Keys.Single() == started, $"recipe with maps '{started}'");
+				// The shell that approves a hot reload can have any other value.
+				foreach (string? shell in (string?[])[null, "dl_harbor", "dl_harbour"])
+				{
+					(code, error) = Host("approve", "--started", folder, shell);
+					Check(code == 0, $"approve '{started}' from a shell with '{shell}': {error}");
+				}
+				File.WriteAllText(path, recipe.Replace("\"game_build\":1", "\"game_build\":2"));
+				(code, error) = Host("approve", "--started", folder, started);
+				Check(code == 1 && error.Contains("Restart the server"), "approve must still refuse changed content");
+			}
+		}
+		finally
+		{
+			Directory.Delete(temp, recursive: true);
+		}
 	}
 }

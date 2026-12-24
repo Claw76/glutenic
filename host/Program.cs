@@ -19,6 +19,10 @@ const string Usage = """
 	      Allow new plugin builds on a running server, if they need the content it started with.
 	  glutenic-host dump --game <game/citadel> <file> [entry ...]
 	      Print a compiled data file such as scripts/abilities.vdata_c as JSON.
+
+	run and build read GLUTENIC_MAPS, the optional maps that every player must download, such as
+	dl_harbor. Separate names with commas. Set it for the server too if you do not use run.
+	approve uses the maps that the server started with.
 	""";
 
 try
@@ -97,10 +101,11 @@ static int Run(string[] args)
 	return process.ExitCode;
 }
 
-static (GameFiles Game, ContentBuilder Content, string Recipe, List<Guid> Plugins) Define(string game, string plugins, string sdk)
+static (GameFiles Game, ContentBuilder Content, string Recipe, List<Guid> Plugins) Define(
+	string game, string plugins, string sdk, IReadOnlySet<string> maps)
 {
 	var files = GameFiles.Open(game);
-	var content = new ContentBuilder(files);
+	var content = new ContentBuilder(files, maps);
 	var (definitions, ids) = PluginContent.Load(plugins, sdk);
 	foreach (var definition in definitions)
 		definition.Define(content);
@@ -113,7 +118,8 @@ static void Prepare(string game, string plugins, string sdk, string output)
 	if (File.Exists(pack) && new FileInfo(pack).Length > 0 && !File.Exists(Path.Combine(output, RecipeName)))
 		throw new ContentException($"{pack} is not from glutenic-host. Move it away first");
 
-	var (files, content, recipe, ids) = Define(game, plugins, sdk);
+	var (files, content, recipe, ids) = Define(game, plugins, sdk,
+		MapSetting.Parse(Environment.GetEnvironmentVariable(MapSetting.Variable)));
 	// Apply what was written, as the launcher will, instead of trusting the builder's copy.
 	var merged = Recipe.FromJson(recipe).Apply(files);
 
@@ -133,9 +139,13 @@ static int Approve(string[] args)
 {
 	var (options, _) = Parse(args, "game", "plugins", "sdk", "started");
 	string started = options["started"];
-	var (_, _, recipe, ids) = Define(options["game"], options["plugins"], options["sdk"]);
 	string path = Path.Combine(started, RecipeName);
-	if (!File.Exists(path) || File.ReadAllText(path) != recipe)
+	string? running = File.Exists(path) ? File.ReadAllText(path) : null;
+	// This shell may have another GLUTENIC_MAPS than the one that started the server.
+	var maps = running == null ? null : Recipe.FromJson(running).Maps;
+	var (_, _, recipe, ids) = Define(options["game"], options["plugins"], options["sdk"],
+		maps?.Keys.ToHashSet() ?? []);
+	if (running != recipe)
 		throw new ContentException("This build changes item data or client files. Restart the server to use it");
 	// Keep the old builds, in case the server has to go back to one.
 	var known = JsonSerializer.Deserialize<List<Guid>>(File.ReadAllText(Path.Combine(started, PluginsName)))!;

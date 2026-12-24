@@ -35,12 +35,15 @@ public sealed record ServerOptions(MatchTarget InitialTarget, bool LobbyEnabled,
 	/// <summary>Path of opentunnel.exe. Players can join by invite when it is set.</summary>
 	public string? Tunnel { get; init; }
 
+	/// <summary>The optional maps the host enabled, as glutenic-host reads them for the recipe.</summary>
+	public string? Maps { get; init; }
+
 	public static ServerOptions Read(Func<string, string?> env)
 	{
 		bool brawl = env("STREET_BRAWL") == "1";
 		bool lobby = env("BRAWL_LOBBY") switch { "1" => true, "0" => false, _ => brawl };
 		return new(brawl ? MatchTarget.Brawl : MatchTarget.Midtown, lobby,
-			env("BRAWL_VARIANTS") == "1") { Tunnel = env("GLUTENIC_TUNNEL") };
+			env("BRAWL_VARIANTS") == "1") { Tunnel = env("GLUTENIC_TUNNEL"), Maps = env("GLUTENIC_MAPS") };
 	}
 
 	// With no custom lobby or explicit Brawl request, leave engine selection alone.

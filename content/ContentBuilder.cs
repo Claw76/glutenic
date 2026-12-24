@@ -14,7 +14,8 @@ public interface IContentDefinition
 }
 
 /// <summary>Collects the content of all plugins and turns it into one recipe.</summary>
-public sealed class ContentBuilder(GameFiles game)
+/// <param name="enabledMaps">The maps to put in the recipe, or null for none. See <see cref="MapSetting"/>.</param>
+public sealed class ContentBuilder(GameFiles game, IReadOnlySet<string>? enabledMaps = null)
 {
 	private const string Abilities = "scripts/abilities.vdata_c";
 	private readonly SortedDictionary<string, DataFile> _data = new(StringComparer.Ordinal);
@@ -47,7 +48,8 @@ public sealed class ContentBuilder(GameFiles game)
 	}
 
 	/// <summary>
-	/// Let players download a large map from its original page. Install it on the server yourself.
+	/// Offer a large map that players download from its original page. It is only in the recipe
+	/// if the host enabled it. Install it on the server yourself.
 	/// </summary>
 	public void Map(string name, MapFile map)
 	{
@@ -83,6 +85,12 @@ public sealed class ContentBuilder(GameFiles game)
 
 	public Recipe Build()
 	{
+		var enabled = enabledMaps ?? new HashSet<string>();
+		if (enabled.FirstOrDefault(name => !_maps.ContainsKey(name)) is { } unknown)
+			throw new ContentException($"Unknown map '{unknown}' in {MapSetting.Variable}. "
+				+ $"Available maps: {(_maps.Count == 0 ? "none" : string.Join(", ", _maps.Keys))}");
+		var maps = new SortedDictionary<string, MapFile>(
+			_maps.Where(map => enabled.Contains(map.Key)).ToDictionary(), StringComparer.Ordinal);
 		var data = new SortedDictionary<string, DataChange>(StringComparer.Ordinal);
 		foreach (var (name, file) in _data)
 			if (file.Change() is { } change)
@@ -91,7 +99,7 @@ public sealed class ContentBuilder(GameFiles game)
 		{
 			Format = Recipe.CurrentFormat,
 			GameBuild = game.Build, Base = _base, Data = data,
-			Maps = _maps.Count == 0 ? null : _maps,
+			Maps = maps.Count == 0 ? null : maps,
 			Files = new(_files.ToDictionary(file => file.Key, file => new FileEntry(GameFiles.Hash(file.Value), file.Value.Length)),
 				StringComparer.Ordinal),
 		};

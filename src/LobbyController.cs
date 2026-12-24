@@ -1,5 +1,6 @@
 using DeadworksManaged.Api;
 using DeadworksManaged.Api.UI;
+using Glutenic.Content;
 using ITimer = DeadworksManaged.Api.ITimer;
 
 /// <summary>
@@ -25,7 +26,10 @@ public sealed class LobbyController
 
 	public LobbyController(ServerOptions options)
 	{
-		_state = new LobbyState(new MatchSettings(options.InitialTarget));
+		_state = new LobbyState(new MatchSettings(options.InitialTarget))
+		{
+			HarborEnabled = MapSetting.Parse(options.Maps).Contains(MatchTarget.Harbor.Map),
+		};
 		_enabled = options.LobbyEnabled;
 		_starter = new MatchStarter(_state);
 		Settings = new LobbySettingsCommands(_state, CheckLobbyOpen, RefreshAllUi);

@@ -60,8 +60,16 @@ public sealed partial class LobbyState
 	public MatchSettings Settings { get; private set; }
 	public int MaxTeamSize => Settings.Target.TeamSize;
 	public const int DisplaySpectatorSlots = 2;
-	public bool IsHarborAvailable { get; private set; }
-	public string? HarborUnavailableReason { get; private set; } = "Harbor installation is not verified.";
+
+	/// <summary>
+	/// Whether the host enabled Harbor. If not, players did not get the map from the launcher,
+	/// so it stays unavailable even when the server has it.
+	/// </summary>
+	public bool HarborEnabled { get; init; }
+	public bool IsHarborAvailable => HarborEnabled && _harborProblem == null;
+	public string? HarborUnavailableReason => HarborEnabled ? _harborProblem
+		: "Harbor is off on this server. To enable it, the host must restart the server with GLUTENIC_MAPS=dl_harbor.";
+	private string? _harborProblem = "Harbor installation is not verified.";
 
 	private readonly Dictionary<int, LobbyMember> _members = new();
 	private readonly Dictionary<ulong, LobbyMember> _returning = [];
@@ -98,12 +106,10 @@ public sealed partial class LobbyState
 		LoadedRules = rules;
 	}
 
-	public void SetHarborAvailability(bool available, string? reason = null)
-	{
-		IsHarborAvailable = available;
-		HarborUnavailableReason = available ? null
+	/// <summary>Record whether the server has the map. This does not enable it.</summary>
+	public void SetHarborAvailability(bool available, string? reason = null) =>
+		_harborProblem = available ? null
 			: string.IsNullOrWhiteSpace(reason) ? "Harbor installation is not verified." : reason.Trim();
-	}
 
 	public bool TryConfigure(MatchSettings settings, out string reason)
 	{

@@ -3,7 +3,7 @@ using System.Text.Json;
 using Glutenic.Content;
 
 /// <summary>
-/// Our lobby and shop scripts for players, and the maps they download. scripts/client_files.py
+/// Our lobby and shop scripts for players, and the maps a host can enable. scripts/client_files.py
 /// makes the scripts from the pinned Deadworks ones, and the project embeds them, so hosts do not
 /// need the build tools.
 /// </summary>

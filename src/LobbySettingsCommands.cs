@@ -68,7 +68,7 @@ internal sealed class LobbySettingsCommands(LobbyState state, Func<Caller, bool>
 	public void Map(Caller caller, string[] args) => Configure(caller, "change the match map", (out string message) =>
 	{
 		if (args.Length == 0)
-			return Fail($"Current map: {state.Settings.Target.MapName} ({state.Settings.Target.Map}). Harbor: {(state.IsHarborAvailable ? "available" : "missing")}. Usage: /matchmap <midtown|harbor>", out message);
+			return Fail($"Current map: {state.Settings.Target.MapName} ({state.Settings.Target.Map}). {state.HarborUnavailableReason ?? "Harbor is available."} Usage: /matchmap <midtown|harbor>", out message);
 		return args[0].Trim().ToLowerInvariant() switch
 		{
 			"midtown" or "dl_midtown" => TryTarget(
