@@ -75,7 +75,8 @@ def reloader(name: str) -> tuple[Callable[[bytes], None], bytes, bytes]:
 
 def finish(name: str) -> None:
     logs = hot_reload._logs(name, "1h")
-    loads = logs.count("Host activate: Loading")
+    # Also counts map changes, which the engine does not log as a host activation.
+    loads = logs.count("[BrawlLobby] New map startup")
     errors = re.findall(r"\[(?:Mayhem|BrawlVariants)\] \w*(?:Error|Exception).*|Unhandled.*|AccessViolation.*", logs)
     if loads != 1 or errors:
         raise SystemExit(f"map loads={loads} errors={errors[:3]}")
