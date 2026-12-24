@@ -1,5 +1,5 @@
 {
-  "deadlock_build": 6950,
+  "deadlock_build": 6957,
   "deadworks_version": "v0.6.9",
   "deadworks_image": "ghcr.io/deadworks-net/deadworks@sha256:409f99a57fe128511ae24c15b7ba6afb4bcf96a255d3e3d61530ac3aa983f720",
   "bootstrap_version": 9,
