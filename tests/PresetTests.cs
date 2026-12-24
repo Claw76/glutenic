@@ -32,7 +32,7 @@ internal static class PresetTests
 
 	private static LobbyState HarborLobby()
 	{
-		var state = new LobbyState();
+		var state = new LobbyState { HarborEnabled = true };
 		state.SetHarborAvailability(true);
 		var mayhem = MayhemPolicy.Defaults;
 		// A different value for every control, so that none can be lost or swapped.
@@ -48,7 +48,7 @@ internal static class PresetTests
 
 	private static LobbyState BrawlLobby()
 	{
-		var state = new LobbyState();
+		var state = new LobbyState { HarborEnabled = true };
 		Assert(state.SetTeamVariant(LobbyTeam.Amber, TeamItemVariant.Vanilla, out string message), message);
 		Assert(state.SetTeamVariant(LobbyTeam.Sapphire, TeamItemVariant.Corrupted, out message), message);
 		Assert(state.TryToggleRule("rare"), "Toggle rare corruption");
@@ -71,7 +71,7 @@ internal static class PresetTests
 		{
 			var preset = SaveAndRead(saved);
 			// Start from settings that differ, so that values missing in the preset show up too.
-			foreach (var target in new[] { new LobbyState(), HarborLobby(), BrawlLobby() })
+			foreach (var target in new[] { new LobbyState { HarborEnabled = true }, HarborLobby(), BrawlLobby() })
 			{
 				target.SetHarborAvailability(true);
 				Assert(target.TryLoadPreset(preset, out string message), message);
@@ -112,6 +112,7 @@ internal static class PresetTests
 		var noHarbor = BrawlLobby();
 		noHarbor.SetHarborAvailability(false, "Harbor is not installed.");
 		Refused(noHarbor, HarborLobby().SaveSettings(), "Harbor is not installed.");
+		Refused(new LobbyState(), HarborLobby().SaveSettings(), "GLUTENIC_MAPS=dl_harbor");
 
 		var full = new LobbyState(new MatchSettings(MatchTarget.Midtown));
 		for (int slot = 0; slot < 5; slot++)
