@@ -1,19 +1,21 @@
-//! Rune UI for Glutenic Launcher: invite code, Deadlock folder, and two actions.
+//! Rune UI for Glutenic Launcher: invite code, recent servers, Deadlock folder, and two actions.
 
 use std::f32::consts::FRAC_PI_4;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use rune::prefs::Prefs;
+use rune::prefs::{Prefs, PrefsError};
 use rune::{
     Align, App, AppHandle, AppSpec, ClipboardContent, CloseResponse, Color, Cursor, Curve, Cx,
-    Easing, El, FileDialogOptions, QuitReason, QuitResponse, TextEdit, TextStyle, Tx, col, el, row,
-    text, text_input,
+    Easing, El, FileDialogOptions, QuitReason, QuitResponse, ScrollSpec, TextEdit, TextStyle, Tx,
+    col, el, row, text, text_input,
 };
 
 use crate::flow;
 use crate::http::CancelToken;
 use crate::invite::ServerId;
+use crate::recent::{self, Recent};
 use crate::server::{self, Pack, Progress, Server, ServerError};
 use crate::steam;
 use crate::theme::{Palette, palette};
@@ -21,14 +23,17 @@ use crate::update::{self, Update, UpdateError};
 
 const RECONNECT_READY: &str = "Reconnect ready — in Deadlock click Play → Reconnect Glutenic";
 
-const WINDOW_SIZE: (f32, f32) = (500.0, 318.0);
+const WINDOW_SIZE: (f32, f32) = (500.0, 346.0);
 const WINDOW_MIN: (f32, f32) = (460.0, 304.0);
 const APP_ID: &str = "dev.glutenic.launcher";
 const PREF_GAME_DIR: &str = "deadlock_game_dir";
 /// IDs of the servers that the player trusts, separated by spaces.
 const PREF_TRUSTED: &str = "trusted_servers";
+/// The servers that the player joined last, as written by `recent::encode`.
+const PREF_RECENT: &str = "recent_servers";
 const TRUST_QUESTION: &str = "You have not joined this server before. Its interface files are \
     code that runs inside Deadlock. Continue only if you trust the host.";
+const FORGET_HELP: &str = "Forget this server and stop trusting it. Joining it again asks first.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LineTone {
@@ -124,6 +129,7 @@ struct State {
     invite: TextEdit,
     password: TextEdit,
     trusted: Vec<String>,
+    recent: Vec<Recent>,
     transfer: Transfer,
     cancel: Option<CancelToken>,
     game_dir: Option<PathBuf>,
@@ -163,6 +169,7 @@ impl State {
             invite: TextEdit::new(""),
             password: TextEdit::new("").secure(),
             trusted: Vec::new(),
+            recent: Vec::new(),
             transfer: Transfer::Idle,
             cancel: None,
             game_dir: None,
@@ -287,6 +294,51 @@ impl State {
         });
     }
 
+    /// Saved servers take the folder's place while there is no invite to show anything about.
+    fn shows_recent(&self) -> bool {
+        self.invite.text.trim().is_empty()
+            && !self.recent.is_empty()
+            && self.folder == FolderState::Found
+            && self.game_dir.is_some()
+    }
+
+    /// Fill in a saved server's invite. From there it is the same as a pasted one.
+    fn choose(&mut self, id: &ServerId) {
+        if self.busy {
+            return;
+        }
+        self.invite.replace_text(id.invite());
+        self.status = None;
+        self.invite_changed();
+    }
+
+    fn drop_server(&mut self, id: &ServerId) {
+        recent::forget(&mut self.recent, id);
+        self.trusted.retain(|other| other != id.as_str());
+    }
+
+    /// Remove a server from the list, and the trust in it.
+    fn forget(&mut self, id: &ServerId) {
+        if self.busy {
+            return;
+        }
+        self.drop_server(id);
+        self.status = None;
+        let (trusted, list) = (self.trusted.join(" "), self.recent.clone());
+        let save = move || {
+            let mut prefs = Prefs::open(APP_ID);
+            // Trust goes first: if only that is saved, the server asks again.
+            prefs.set(PREF_TRUSTED, &trusted)?;
+            save_recent(&mut prefs, &list)
+        };
+        self.run_task("forget", true, save, |s, result| {
+            if let Err(error) = result {
+                let text = format!("Could not forget this server: {error}");
+                s.set_status(StatusTone::Error, text);
+            }
+        });
+    }
+
     fn close_requested(&mut self) -> CloseResponse {
         self.invalidate_pack();
         let response = self.quit.request_close(self.busy);
@@ -355,8 +407,9 @@ impl State {
         if self.folder != FolderState::Detecting || self.busy {
             return;
         }
-        let trusted = Prefs::open(APP_ID).get::<String>(PREF_TRUSTED);
-        let trusted = trusted.unwrap_or_default();
+        let prefs = Prefs::open(APP_ID);
+        self.recent = load_recent(&prefs);
+        let trusted = prefs.get::<String>(PREF_TRUSTED).unwrap_or_default();
         self.trusted = trusted.split_whitespace().map(str::to_owned).collect();
         let started = self.run_task(
             "startup check",
@@ -522,14 +575,17 @@ impl State {
 
     fn launch(&mut self, pack: Arc<Pack>, password: String) {
         self.set_status(StatusTone::Info, "Preparing Deadlock…");
-        let join = move || flow::join(&pack, &password);
+        let mut list = self.recent.clone();
+        let join = move || {
+            let (mode, name) = flow::join(&pack, &password)?;
+            recent::remember(&mut list, pack.server.id.clone(), &name, unix_now());
+            let saved = save_recent(&mut Prefs::open(APP_ID), &list).is_ok();
+            Ok((mode, list, saved))
+        };
         self.run_task("launch", false, join, |s, result| match result {
-            Ok(mode) => {
-                let text = match mode {
-                    flow::LaunchMode::LaunchedSteam => "Launching Deadlock…",
-                    flow::LaunchMode::ReconnectReady => RECONNECT_READY,
-                };
-                s.set_status(StatusTone::Success, text);
+            Ok((mode, list, saved)) => {
+                s.recent = list;
+                s.set_status(StatusTone::Success, launched_text(mode, saved));
             }
             Err(error @ flow::JoinError::ServerChanged) => {
                 s.status = None;
@@ -557,6 +613,34 @@ impl State {
             Err(error) => s.set_status(StatusTone::Error, format!("Could not restore: {error}")),
         });
     }
+}
+
+/// What the status line says after a join. A list that could not be saved is only a remark.
+fn launched_text(mode: flow::LaunchMode, saved: bool) -> String {
+    let text = match mode {
+        flow::LaunchMode::LaunchedSteam => "Launching Deadlock…",
+        flow::LaunchMode::ReconnectReady => RECONNECT_READY,
+    };
+    if saved {
+        text.to_owned()
+    } else {
+        format!("{text} (not saved to recent servers)")
+    }
+}
+
+/// A missing or damaged list is empty or shorter, never an error.
+fn load_recent(prefs: &Prefs) -> Vec<Recent> {
+    let text = prefs.get::<String>(PREF_RECENT).unwrap_or_default();
+    recent::decode(&text)
+}
+
+fn save_recent(prefs: &mut Prefs, list: &[Recent]) -> Result<(), PrefsError> {
+    prefs.set(PREF_RECENT, &recent::encode(list))
+}
+
+fn unix_now() -> u64 {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    now.map_or(0, |now| now.as_secs())
 }
 
 fn resolve_startup() -> Result<ResolvedStartup, String> {
@@ -671,6 +755,43 @@ fn scene_worst(s: &mut State) {
     ));
 }
 
+/// Synthetic saved servers: an ID, a name and how many hours ago it was used.
+fn show_recent(s: &mut State, servers: &[(&str, &str, u64)]) {
+    show_scene(s, "");
+    s.recent = servers
+        .iter()
+        .filter_map(|&(id, name, hours)| {
+            Some(Recent {
+                id: ServerId::from_id(id)?,
+                name: name.to_owned(),
+                used: unix_now().saturating_sub(hours * 3600),
+            })
+        })
+        .collect();
+}
+
+fn scene_recent_one(s: &mut State) {
+    show_recent(s, &[("abcdefgh2345", "Friday Night Brawl", 2)]);
+}
+
+fn scene_recent_five(s: &mut State) {
+    let wide = "W".repeat(48);
+    show_recent(
+        s,
+        &[
+            ("abcdefgh2345", "Friday Night Brawl", 0),
+            ("aaaaaaaaaaaa", &wide, 5),
+            (
+                "777777777777",
+                "Glutenic Street Brawl — EU evenings, all welcome",
+                26,
+            ),
+            ("q3zk5mxw2bva", "", 72),
+            ("bbbbbbbbbbbb", &wide, 24 * 400),
+        ],
+    );
+}
+
 type SceneFn = fn(&mut State);
 
 const SCENES: &[(&str, SceneFn)] = &[
@@ -682,6 +803,8 @@ const SCENES: &[(&str, SceneFn)] = &[
     ("password", scene_password),
     ("update", scene_update),
     ("worst", scene_worst),
+    ("recent-one", scene_recent_one),
+    ("recent-five", scene_recent_five),
 ];
 
 // ── View ──
@@ -713,6 +836,9 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
 
 fn content_view(s: &State, cx: &Cx<State>) -> El {
     let p = palette();
+    if s.shows_recent() {
+        return recent_content(s, &p);
+    }
     let mut analysis = analyze_invite(&s.invite.text);
     let width = cx.window_size().0.min(500.0) - 52.0;
     let divider = transfer_feedback(s, &mut analysis, &p, width);
@@ -722,18 +848,10 @@ fn content_view(s: &State, cx: &Cx<State>) -> El {
     } else {
         (gap.min_h(14.0), divider)
     };
-    col()
-        .key("content")
-        .w_full()
-        .h_full()
-        .px(26.0)
-        .py(22.0)
+    content_frame()
         .child(header(s, &p))
         .child(
-            col()
-                .w_full()
-                .mt(21.0)
-                .gap(7.0)
+            invite_block()
                 .child(invite_row(s, &analysis, &p))
                 .child(validation_line(&analysis, &p)),
         )
@@ -742,6 +860,35 @@ fn content_view(s: &State, cx: &Cx<State>) -> El {
         .child(details_block(s, &p).mt(14.0))
         .child(status_line(s, &p).mt(13.0))
         .child(actions_row(s, &analysis, &p).mt(9.0))
+}
+
+/// The invite field and what belongs directly under it.
+fn invite_block() -> El {
+    col().key("invite-block").w_full().mt(21.0).gap(7.0)
+}
+
+fn content_frame() -> El {
+    col().key("content").w_full().h_full().px(26.0).py(22.0)
+}
+
+/// The window with an empty invite field and saved servers. The field and buttons stay where
+/// they are; the list takes what is between them and scrolls if it must.
+fn recent_content(s: &State, p: &Palette) -> El {
+    let analysis = analyze_invite("");
+    let saved = invite_block()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .child(invite_row(s, &analysis, p))
+        .child(recent_header(s, p))
+        .child(recent_list(s, p).mt(-5.0));
+    let content = content_frame().child(header(s, p)).child(saved);
+    let content = if s.status.is_some() {
+        content.child(status_line(s, p).mt(8.0))
+    } else {
+        content
+    };
+    content.child(actions_row(s, &analysis, p).mt(9.0))
 }
 
 fn transfer_feedback(s: &State, analysis: &mut InviteAnalysis, p: &Palette, width: f32) -> El {
@@ -925,6 +1072,7 @@ fn invite_row(s: &State, analysis: &InviteAnalysis, p: &Palette) -> El {
         .h(40.0)
         .child(field);
     row()
+        .key("invite-row")
         .w_full()
         .gap(4.0)
         .items_center()
@@ -1055,6 +1203,122 @@ fn folder_display(s: &State, p: &Palette) -> (String, Color, String) {
     }
 }
 
+/// The list's title, and the folder button that the list otherwise hides.
+fn recent_header(s: &State, p: &Palette) -> El {
+    let path = s.game_dir.as_ref().map(|path| path.display().to_string());
+    row()
+        .key("recent-header")
+        .w_full()
+        .h(20.0)
+        .justify_between()
+        .items_center()
+        .child(
+            text("RECENT SERVERS")
+                .font(label_font(10.0, 600.0, 0.9))
+                .color(p.muted_dim),
+        )
+        .child(
+            ghost_button("change-folder", "Change folder", p, s.busy, 20.0)
+                .help(format!("Deadlock folder: {}", path.unwrap_or_default()))
+                .on_press(|s: &mut State, tx: &mut Tx| s.open_folder_dialog(tx)),
+        )
+}
+
+fn recent_list(s: &State, p: &Palette) -> El {
+    let now = unix_now();
+    // The padding keeps the focus rings inside the viewport, which clips them.
+    // No edge fade: with one, this Rune revision draws rows outside the viewport.
+    col()
+        .key("recent-list")
+        .role("list")
+        .label("Recent servers")
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .mx(-4.0)
+        .px(4.0)
+        .py(4.0)
+        .gap(2.0)
+        .scroll(ScrollSpec::default())
+        .children(s.recent.iter().map(|server| recent_row(s, server, now, p)))
+}
+
+fn recent_row(s: &State, server: &Recent, now: u64, p: &Palette) -> El {
+    let name = if server.name.is_empty() {
+        "Unnamed server"
+    } else {
+        &server.name
+    };
+    let age = recent::age(server.used, now);
+    let id = server.id.as_str();
+    let (chosen, forgotten) = (server.id.clone(), server.id.clone());
+    let join = button(
+        format!("recent-{id}"),
+        format!("Join {name}, last joined {age}"),
+        p,
+        s.busy,
+        26.0,
+    )
+    .help(format!("{name} · {}", server.id.invite()))
+    .grow(1.0)
+    .shrink()
+    .min_w(0.0)
+    .radius(7.0)
+    .fill(p.field)
+    .border(1.0, p.hairline)
+    .hover_fill(p.hover)
+    .hover_border(p.border_strong)
+    .press_fill(p.press)
+    .child(
+        row()
+            .w_full()
+            .px(10.0)
+            .gap(10.0)
+            .items_center()
+            .child(
+                text(name.to_owned())
+                    .font(body_font(12.5, 500.0))
+                    .color(p.text)
+                    .truncate()
+                    .grow(1.0)
+                    .shrink()
+                    .min_w(0.0),
+            )
+            .child(text(age).font(body_font(11.0, 450.0)).color(p.muted_dim)),
+    )
+    .on_press(move |s: &mut State, tx: &mut Tx| {
+        s.choose(&chosen);
+        tx.focus("invite-code", false);
+    });
+    let forget = button(
+        format!("forget-{id}"),
+        format!("Forget {name}"),
+        p,
+        s.busy,
+        26.0,
+    )
+    .help(FORGET_HELP)
+    .px(8.0)
+    .radius(7.0)
+    .hover_fill(p.hover)
+    .press_fill(p.press)
+    .child(text("Forget").font(body_font(11.5, 600.0)).color(p.muted))
+    .on_press(move |s: &mut State, tx: &mut Tx| {
+        s.forget(&forgotten);
+        // The pressed button is gone, and the field is disabled until the save is done.
+        tx.focus_when_shown("invite-code", false);
+    });
+    row()
+        .key(format!("server-{id}"))
+        .role("listitem")
+        .w_full()
+        .h(26.0)
+        .gap(4.0)
+        .items_center()
+        .child(join)
+        .child(forget)
+}
+
 fn status_line(s: &State, p: &Palette) -> El {
     let (value, color) = s.status.as_ref().map_or_else(
         || (String::new(), p.muted),
@@ -1117,10 +1381,16 @@ fn actions_row(s: &State, analysis: &InviteAnalysis, p: &Palette) -> El {
 }
 
 /// Shared shape and input behaviour of every button; callers add colours.
-fn button(key: &'static str, label: &'static str, p: &Palette, disabled: bool, height: f32) -> El {
-    el().key(key)
+fn button(
+    key: impl Into<String>,
+    label: impl Into<String>,
+    p: &Palette,
+    disabled: bool,
+    height: f32,
+) -> El {
+    el().key(key.into())
         .role("button")
-        .label(label)
+        .label(label.into())
         .focusable(true)
         .press_on_return()
         .disabled(disabled)
@@ -1219,6 +1489,7 @@ pub fn run() {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, reason = "test assertions")]
 mod tests {
     use super::*;
 
@@ -1266,6 +1537,95 @@ mod tests {
             QuitResponse::Quit
         );
         assert!(!gate.task_finished());
+    }
+
+    /// A state with two saved and trusted servers and a game folder that does not exist.
+    fn state_with_recent() -> State {
+        let app = App::new(AppSpec::without_init("test", WINDOW_SIZE, view));
+        let mut state = State::new(app.handle());
+        state.game_dir = Some(PathBuf::from("/nonexistent/game"));
+        state.folder = FolderState::Found;
+        for id in ["abcdefgh2345", "aaaaaaaaaaaa"] {
+            let server = ServerId::from_id(id).unwrap();
+            recent::remember(&mut state.recent, server, "Test", 1);
+            state.trusted.push(id.to_owned());
+        }
+        state
+    }
+
+    #[test]
+    fn the_list_shows_only_without_an_invite() {
+        let mut state = state_with_recent();
+        assert!(state.shows_recent());
+        state.folder = FolderState::Detecting;
+        assert!(!state.shows_recent(), "nothing can be joined yet");
+        state.folder = FolderState::Found;
+        state.invite.replace_text("G");
+        assert!(!state.shows_recent());
+        state.invite.replace_text("  ");
+        assert!(state.shows_recent());
+        state.recent.clear();
+        assert!(!state.shows_recent());
+    }
+
+    #[test]
+    fn choosing_a_server_fills_in_its_invite() {
+        let mut state = state_with_recent();
+        // An unfinished download keeps this test from starting one.
+        state.cancel = Some(CancelToken::new());
+        state.password.replace_text("synthetic");
+        let id = state.recent[1].id.clone();
+        state.choose(&id);
+        assert_eq!(state.invite.text, "GLTN-ABCD-EFGH-2345-M");
+        assert_eq!(state.password.text, "");
+        assert!(matches!(state.transfer, Transfer::Idle));
+    }
+
+    #[test]
+    fn forgetting_a_server_removes_its_trust() {
+        let mut state = state_with_recent();
+        let id = state.recent[0].id.clone();
+        state.drop_server(&id);
+        assert_eq!(state.recent.len(), 1);
+        assert_eq!(state.trusted, ["abcdefgh2345"]);
+    }
+
+    #[test]
+    fn a_damaged_or_foreign_preference_gives_an_empty_list() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("prefs.json");
+        for text in [
+            "",
+            "{",
+            "[1]",
+            r#"{"recent_servers":5}"#,
+            r#"{"recent_servers":"{"}"#,
+        ] {
+            std::fs::write(&path, text).unwrap();
+            assert_eq!(load_recent(&Prefs::at(&path)), [], "{text}");
+        }
+    }
+
+    #[test]
+    fn the_list_is_saved_next_to_the_other_preferences() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("prefs.json");
+        Prefs::at(&path).set(PREF_TRUSTED, "abcdefgh2345").unwrap();
+        let list = state_with_recent().recent;
+        save_recent(&mut Prefs::at(&path), &list).unwrap();
+        let prefs = Prefs::at(&path);
+        assert_eq!(load_recent(&prefs), list);
+        assert_eq!(
+            prefs.get::<String>(PREF_TRUSTED).as_deref(),
+            Some("abcdefgh2345")
+        );
+    }
+
+    #[test]
+    fn a_failed_save_does_not_hide_a_launch() {
+        let launched = flow::LaunchMode::LaunchedSteam;
+        assert_eq!(launched_text(launched, true), "Launching Deadlock…");
+        assert!(launched_text(launched, false).starts_with("Launching Deadlock…"));
     }
 
     #[test]

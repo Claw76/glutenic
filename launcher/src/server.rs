@@ -143,14 +143,19 @@ impl Manifest {
         if !is_steam_address(&manifest.connect) || manifest.recipe.size > recipe::MAX_RECIPE_SIZE {
             return Err(ServerError::InvalidManifest);
         }
-        let name = manifest.name.chars().filter(|c| !c.is_control());
-        manifest.name = name.take(MAX_NAME_LENGTH).collect();
+        manifest.name = clean_name(&manifest.name);
         Ok(manifest)
     }
 
     pub(crate) fn target(&self, password: Option<String>) -> Target {
         Target::new(self.connect.clone(), password)
     }
+}
+
+/// A server's own name, without control characters and at most 48 characters long.
+pub(crate) fn clean_name(name: &str) -> String {
+    let name = name.chars().filter(|c| !c.is_control());
+    name.take(MAX_NAME_LENGTH).collect()
 }
 
 /// Whether this is `[A:1:account:instance]`. The text ends up in a game command.

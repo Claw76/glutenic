@@ -83,17 +83,16 @@ pub(crate) fn finish_auto_reconnect(
 }
 
 /// Join with a finished pack. The server's address changes with every start, so ask again.
-pub(crate) fn join(pack: &Pack, password: &str) -> Result<LaunchMode, JoinError> {
+/// Also returns the name from that newest manifest.
+pub(crate) fn join(pack: &Pack, password: &str) -> Result<(LaunchMode, String), JoinError> {
     let manifest = server::manifest(&pack.server.id, &CancelToken::new())?;
     if manifest.recipe != pack.server.manifest.recipe {
         return Err(JoinError::ServerChanged);
     }
     let password = manifest.password_required.then(|| password.to_owned());
-    join_target(
-        pack,
-        &manifest.target(password),
-        launch::is_deadlock_running(),
-    )
+    let target = manifest.target(password);
+    let mode = join_target(pack, &target, launch::is_deadlock_running())?;
+    Ok((mode, manifest.name))
 }
 
 fn join_target(pack: &Pack, target: &Target, running: bool) -> Result<LaunchMode, JoinError> {

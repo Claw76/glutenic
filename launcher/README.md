@@ -11,6 +11,11 @@ self-contained executable for Linux and Windows, with no webview and no app-bund
   The launcher asks the server for its content over HTTPS, asks you to trust a new server, and
   builds the pack from the server's recipe and your own game files. Changing the code or folder
   discards the pack. Use **Retry download** after an error.
+- **Recent servers** — while the invite field is empty, the last five servers that **Launch & Join**
+  succeeded for are listed, newest first. Choosing one fills in its invite and does the same as
+  pasting it, with the same trust, download, password and update checks. Nothing is contacted or
+  selected before that. **Forget** removes a server from the list and the trust in it. Only each
+  server's ID, name and last use are saved (`recent_servers`), never a password or a Steam address.
 - **Deadlock Folder** — auto-detected from Steam on startup, with a **Change** button that opens a
   folder picker. A valid manual selection is saved as a Rune app preference (`deadlock_game_dir`).
   The launcher accepts the `game` directory, its parent Deadlock directory, or the `citadel` directory.
@@ -76,7 +81,8 @@ RUNE_PREFS_DIR=/tmp/glutenic-prefs target/debug/glutenic-launcher --realtime --s
 ```
 
 Scenes: `preview` (ready to join), `trust`, `password`, `download`, `invalid` (typo in the code),
-`empty`, `update` (new version available), and `worst` (long server name and folder path). The scenes may detect the local Deadlock folder at scene setup; use a
+`empty`, `update` (new version available), `worst` (long server name and folder path), and
+`recent-one` and `recent-five` (saved servers, including the longest names). The scenes may detect the local Deadlock folder at scene setup; use a
 fake `HOME`/Steam tree for hermetic snapshots or Join/Restore action-script tests.
 For example, with a temp `HOME` whose `~/.steam/steam/steamapps/libraryfolders.vdf` points at a
 temp Deadlock copy and a fake `steam` executable earlier on `PATH`, a script tapping `launch-join`
