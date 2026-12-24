@@ -10,6 +10,7 @@ pub mod kv3;
 pub mod launch;
 pub mod maps;
 pub mod modpack;
+pub mod recent;
 pub mod recipe;
 pub mod resource;
 pub mod server;
