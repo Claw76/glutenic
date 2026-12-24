@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using Glutenic.Host;
 
 /// <summary>Runs glutenic-host on invented server folders, because Valve's gameinfo.gi must not be in the repository.</summary>
 static class SetupTests
@@ -61,6 +62,7 @@ static class SetupTests
 		SameBytesAsPython();
 		RunOnlyChecks();
 		Usage();
+		FindsDotNet();
 		Console.WriteLine("Setup tests passed.");
 	}
 
@@ -306,4 +308,23 @@ static class SetupTests
 			Check(code == 1 && output.Contains("glutenic-host setup --server <folder>"), $"{string.Join(' ', args)} gave {code}: {output}");
 		}
 	}
+
+	private static void FindsDotNet() => InTemporaryFolder(folder =>
+	{
+		var environment = new Dictionary<string, string>();
+		string Root(string registered) => DotNetRuntime.Root(environment.GetValueOrDefault, registered, "programs");
+		Check(Root(null) == Path.Combine("programs", "dotnet") && Root("registry") == "registry", "installed .NET");
+		environment["DOTNET_ROOT"] = "any";
+		Check(Root("registry") == "any", "DOTNET_ROOT");
+		environment["DOTNET_ROOT_X64"] = "x64";
+		Check(Root("registry") == "x64", "DOTNET_ROOT_X64");
+
+		Check(!DotNetRuntime.IsInstalled(folder), "no runtime folder");
+		foreach (string version in (string[])["8.0.11", "9.0.0", "10.0.0-rc.2.25502.107", "11.0.0"])
+			Directory.CreateDirectory(Path.Combine(folder, "shared", "Microsoft.NETCore.App", version));
+		Directory.CreateDirectory(Path.Combine(folder, "shared", "Microsoft.AspNetCore.App", "10.0.1"));
+		Check(!DotNetRuntime.IsInstalled(folder), "other versions and runtimes");
+		Directory.CreateDirectory(Path.Combine(folder, "shared", "Microsoft.NETCore.App", "10.0.3"));
+		Check(DotNetRuntime.IsInstalled(folder), ".NET 10");
+	});
 }

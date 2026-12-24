@@ -95,6 +95,10 @@ static int Setup(string[] args)
 	else
 		Console.WriteLine($"[Setup] {path} is ready. Nothing to change");
 
+	// Only a warning: .NET may be somewhere that this does not look. On Linux, Wine has its own.
+	if (OperatingSystem.IsWindows() && DotNetRuntime.Root() is var root && !DotNetRuntime.IsInstalled(root))
+		Console.Error.WriteLine($"[Setup] No .NET 10 Runtime (x64) in {root}. Deadworks needs it. "
+			+ $"Install it from {DotNetRuntime.Download} before you start the server");
 	return 0;
 }
 
