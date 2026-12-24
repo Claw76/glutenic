@@ -45,6 +45,7 @@ public sealed class Probe : DeadworksPluginBase
 	private int _forceSlot = -1;
 	private InputButton _forceButtons;
 	private TotalMayhem? _mayhem;
+	private MayhemSettings? _replan;
 	private bool _failed;
 	private int _shots;
 	private int _baseShots;
@@ -121,8 +122,9 @@ public sealed class Probe : DeadworksPluginBase
 		Bots.SetAiEnabled(false);
 		if (!CheckState(EGameState.GameInProgress))
 			return;
-		_mayhem = Active is { } settings ? new TotalMayhem(pawn =>
-			Profile == "custom" && pawn.TeamNum == 2 ? settings with { FireRate = 1 } : settings) : null;
+		_replan = null;
+		_mayhem = Active is { } settings ? new TotalMayhem(pawn => _replan
+			?? (Profile == "custom" && pawn.TeamNum == 2 ? settings with { FireRate = 1 } : settings)) : null;
 		Log($"PROFILE {Profile} GameInProgress safe mayhem={Active != null}");
 	}
 
@@ -242,6 +244,8 @@ public sealed class Probe : DeadworksPluginBase
 			ScheduleSeven();
 		if (custom)
 			ScheduleRespawn();
+		if (Profile == "defaults")
+			ScheduleReplan();
 		if (Profile == "baseline_off")
 			ScheduleCrowdControlAndLateJoin();
 		At(custom ? 122 : 100, () => _mayhem?.Deactivate());
@@ -281,6 +285,19 @@ public sealed class Probe : DeadworksPluginBase
 			Check(_haze.IsAlive && MayhemPolicy.BuildNativePlan(Active!).Modifiers.All(
 				spec => mods.Count(m => m.IsValid && m.SubclassVData?.Name == spec.VData) == 1),
 				"Expected one of each Mayhem modifier after respawn", "RESPAWN_OK");
+		});
+	}
+
+	/// <summary>A living pawn's settings change when a player reconnects and gets their overrides back.</summary>
+	private void ScheduleReplan()
+	{
+		At(94, () => _replan = MayhemPolicy.Defaults with { FireRate = 1, ReloadSpeed = 2 });
+		At(98, () =>
+		{
+			var mods = _haze!.ModifierProp!.Modifiers;
+			Check(!_haze.ModifierProp.HasModifier(MayhemPolicy.ModFireRate) && MayhemPolicy.BuildNativePlan(_replan!).Modifiers.All(
+				spec => mods.Count(m => m.IsValid && m.SubclassVData?.Name == spec.VData) == 1),
+				"Changed settings were not applied to a living pawn", "REPLAN_OK");
 		});
 	}
 

@@ -9,6 +9,8 @@ public static class LobbyTests
 	{
 		TestTeamCapAndRowAssignment();
 		TestReloadAndLateJoin();
+		TestReconnectDuringMatch();
+		TestReconnectInNextLobby();
 		TestMayhemInheritance();
 		TestControlAndCorruption();
 		TestMatchConfiguration();
@@ -64,6 +66,107 @@ public static class LobbyTests
 			Assert(state.TryLateJoin(i, LobbyTeam.Amber, Heroes.Haze, out _), "Fill Amber");
 		Assert(!state.TryLateJoin(13, LobbyTeam.Amber, Heroes.Haze, out _) &&
 			state.TryLateJoin(13, LobbyTeam.Sapphire, Heroes.Haze, out _), "Full team rejection leaves other team open");
+	}
+
+	/// <summary>A started match: Ana (slot 0, joined first) on Amber, Ben on Sapphire and a bot.</summary>
+	private static LobbyState MatchWithOverrides()
+	{
+		var state = new LobbyState();
+		state.TrySetMayhemEnabled(true, out _);
+		state.AddOrUpdateMember(0, 101, "Ana", false, 10);
+		state.AddOrUpdateMember(1, 102, "Ben", false, 20);
+		state.AddOrUpdateMember(2, 1, "Bot", true, 5);
+		state.TryJoinTeam(0, LobbyTeam.Amber, 1, out _);
+		state.TryJoinTeam(1, LobbyTeam.Sapphire, 2, out _);
+		state.TrySelectHero(0, Heroes.Haze, out _);
+		state.TrySelectHero(1, Heroes.Haze, out _);
+		state.EditOverride("#0", "fire", "3x", out _);
+		state.EditOverride("#2", "fire", "3x", out _);
+		state.TryTransition(LobbyEvent.BeginStarting, out _);
+		state.TryTransition(LobbyEvent.MatchStarted, out _);
+		return state;
+	}
+
+	private static void TestReconnectDuringMatch()
+	{
+		var state = MatchWithOverrides();
+		double shared = state.Mayhem.FireRate;
+		bool Hosts(int slot, params int[] admins) => state.IsHost(slot, admins.Contains);
+
+		foreach (int slot in new[] { 0, 3 })
+		{
+			Assert(state.RemoveMember(0), "Leave");
+			Assert(Hosts(1) && Hosts(1, 1), "The next player hosts meanwhile");
+			var back = state.AddOrUpdateMember(slot, 101, "Ana", false, 90);
+			Assert(back is { ConnectedAtTicks: 10, Hero: Heroes.Haze, Team: LobbyTeam.Unassigned, TeamRow: -1 }
+				&& state.TargetSettings($"#{slot}").FireRate == 3, $"Restore in slot {slot}, the engine picks the team");
+			Assert(Hosts(slot) && !Hosts(1), "Seniority gives the host role back");
+			Assert(Hosts(1, 1) && !Hosts(slot, 1), "A connected admin keeps it");
+		}
+
+		state.RemoveMember(3);
+		var other = state.AddOrUpdateMember(3, 103, "Cleo", false, 91);
+		Assert(other is { ConnectedAtTicks: 91, Hero: null, Team: LobbyTeam.Unassigned }
+			&& state.TargetSettings("#3").FireRate == shared, "A reused slot inherits nothing");
+
+		foreach (int i in new[] { 4, 5, 6, 7 })
+		{
+			state.AddOrUpdateMember(i, (ulong)i + 100, "Filler", false, 92);
+			Assert(state.TryLateJoin(i, LobbyTeam.Amber, Heroes.Haze, out _), "Fill Amber while Ana is away");
+		}
+		var late = state.AddOrUpdateMember(8, 101, "Ana", false, 93);
+		Assert(!late.IsAssigned && !state.TryJoinTeam(8, LobbyTeam.Amber, 1, out _)
+			&& state.GetTeamSlots(LobbyTeam.Amber).All(m => m != null && m != late), "Nobody loses a row to a returning player");
+
+		state.RemoveMember(2);
+		state.AddOrUpdateMember(9, 1, "Bot", true, 94);
+		state.AddOrUpdateMember(10, 0, "Unknown", false, 94);
+		state.RemoveMember(10);
+		Assert(state.TargetSettings("#9").FireRate == shared && state.Save().Returning.Count == 0, "Bots and unknown IDs are not remembered");
+
+		// A disconnect can also come while the match is starting or after it ends.
+		state = MatchWithOverrides();
+		state.TryTransition(LobbyEvent.MapStartup, out _);
+		state.TryTransition(LobbyEvent.BeginStarting, out _);
+		state.RemoveMember(0);
+		state.TryTransition(LobbyEvent.MatchStarted, out _);
+		Assert(state.AddOrUpdateMember(4, 101, "Ana", false, 90).ConnectedAtTicks == 10, "Remembered from Starting");
+		state.TryTransition(LobbyEvent.MatchEnded, out _);
+		state.RemoveMember(4);
+		Assert(state.AddOrUpdateMember(5, 101, "Ana", false, 91).ConnectedAtTicks == 10, "Remembered after the match");
+	}
+
+	private static void TestReconnectInNextLobby()
+	{
+		// The map change after a match: save the roster, disconnect everyone, load the lobby.
+		static void Reload(LobbyState state)
+		{
+			state.SaveRoster();
+			foreach (var member in state.Members.ToList())
+				state.RemoveMember(member.Slot);
+			state.ClearAll(keepRoster: true);
+			state.TryTransition(LobbyEvent.MapStartup, out _);
+		}
+
+		var state = MatchWithOverrides();
+		state.RemoveMember(0);
+		Reload(state);
+		var ben = state.AddOrUpdateMember(5, 102, "Ben", false, 90);
+		Assert(ben is { Team: LobbyTeam.Sapphire, TeamRow: 2, Hero: Heroes.Haze, ConnectedAtTicks: 20 },
+			"Players present at the reload keep their places");
+		Reload(state); // Reload Map from the lobby.
+		var ana = state.AddOrUpdateMember(6, 101, "Ana", false, 91);
+		Assert(ana is { Team: LobbyTeam.Unassigned, Hero: null, ConnectedAtTicks: 10 }
+			&& state.TargetSettings("#6").FireRate == 3, "Someone who dropped out keeps overrides and seniority only");
+
+		state = MatchWithOverrides();
+		state.RemoveMember(0);
+		Reload(state);
+		state.TryTransition(LobbyEvent.BeginStarting, out _);
+		Assert(state.Save().Returning.Count == 0, "The next match forgets everyone");
+		state.TryTransition(LobbyEvent.MatchStarted, out _);
+		Assert(state.AddOrUpdateMember(0, 101, "Ana", false, 92) is { ConnectedAtTicks: 92, MayhemOverrides.Count: 0 },
+			"Old data does not return");
 	}
 
 	private static void TestMayhemInheritance()
