@@ -137,6 +137,7 @@ mise run release               # Linux launcher
 mise run launcher              # debug launcher with Rune headless tooling
 mise run launcher-windows      # cross-compile Windows launcher (not runtime-tested here)
 mise run hot-reload            # C# tests + plugin swap that keeps the running match
+mise run check-updates         # compare the pins with the newest Deadlock and Deadworks
 mise run test-hot-reload       # the same swap against bot matches in isolated servers
 mise run deploy                # check + plugin copy; refused while the server is in use
 mise run console dw_plugin list
