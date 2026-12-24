@@ -144,6 +144,8 @@ public sealed partial class LobbyState
 		? HarborUnavailableReason
 		: settings.Lootboxes != null && LootboxCatalog.Items.Count == 0
 		? "Lootboxes are not available: the server could not read its item data."
+		: settings.BattleRoyale != null && LootboxCatalog.Items.Count == 0
+		? "Battle Royale is not available: the server could not read its item data."
 		: settings.StartBlockerFor(IsHarborAvailable);
 
 	private bool TeamsFit(int capacity, out string reason)
@@ -273,9 +275,21 @@ public sealed partial class LobbyState
 	public bool TryEnableLootboxes(LootPool pool, BoxLayout layout, out string message)
 	{
 		var target = Settings.UsesDraft ? MatchTarget.Midtown : Settings.Target;
-		if (!TryConfigure(Settings with { Target = target, Lootboxes = new LootboxSettings(pool, layout) }, out message))
+		if (!TryConfigure(Settings with { Target = target, Lootboxes = new LootboxSettings(pool, layout), BattleRoyale = null }, out message))
 			return false;
 		message = $"Lootboxes: {LootboxCatalog.PoolLabel(pool)} pool / {LootboxCatalog.LayoutLabel(layout)} boxes ({Settings.Title}).";
+		return true;
+	}
+
+	/// <summary>Always plays on Normal Midtown, without Lootboxes. Selecting any other mode or map turns it off.</summary>
+	public bool TryEnableBattleRoyale(out string message)
+	{
+		if (!TryConfigure(Settings with
+		{
+			Target = MatchTarget.Midtown, Lootboxes = null, HarborBalance = null, BattleRoyale = new(),
+		}, out message))
+			return false;
+		message = $"Match set to {Settings.Title} on {Settings.Target.MapName}. {BattleRoyalePolicy.Rules}";
 		return true;
 	}
 
@@ -392,12 +406,19 @@ public sealed partial class LobbyState
 		return true;
 	}
 
+	public const string NoLateJoin = "Nobody can join a running Battle Royale.";
+
 	public bool TryLateJoin(int slot, LobbyTeam team, Heroes hero, out string message)
 	{
 		message = "Only spectators can join a playing team mid-match.";
 		if (Phase != LobbyPhase.InMatch || team is not (LobbyTeam.Amber or LobbyTeam.Sapphire)
 			|| GetMember(slot) is not { IsAssigned: false, IsBot: false } member || !LobbyHeroes.IsPlayable(hero))
 			return false;
+		if (Settings.BattleRoyale != null)
+		{
+			message = NoLateJoin;
+			return false;
+		}
 		if (!TryJoinTeam(slot, team, -1, out message))
 			return false;
 		member.Hero = hero;
@@ -567,10 +588,15 @@ public sealed partial class LobbyState
 
 		int assigned = AssignedCount, ready = ReadyCount;
 		reason = assigned == 0 ? "At least one player must join Amber or Sapphire."
+			: BattleRoyaleNeedsPlayers ? "Battle Royale needs a player on both Amber and Sapphire."
 			: ready < assigned ? $"Not all players are yet ready ({ready}/{assigned} heroes picked)."
 			: $"All {ready} player{(ready == 1 ? "" : "s")} ready!";
-		return assigned > 0 && ready == assigned;
+		return assigned > 0 && ready == assigned && !BattleRoyaleNeedsPlayers;
 	}
+
+	// Allies cannot hurt each other.
+	private bool BattleRoyaleNeedsPlayers => Settings.BattleRoyale != null
+		&& GetAssignedMembers().DistinctBy(m => m.Team).Count() < 2;
 
 	public string BuildTextSummary()
 	{
@@ -587,6 +613,8 @@ public sealed partial class LobbyState
 			lines.Add("Spectators: " + string.Join(", ", spectators.Select(m => m.Name)));
 		if (GetUnassigned() is { Count: > 0 } unassigned)
 			lines.Add("Unassigned: " + string.Join(", ", unassigned.Select(FormatMemberShort)));
+		if (Settings.BattleRoyale != null)
+			lines.Add($"Battle Royale: ON. {BattleRoyalePolicy.Rules}");
 		lines.Add($"Total Mayhem: {(MayhemEnabled ? "ON" : "OFF")}");
 		if (Settings.Mayhem is { } mayhem)
 			lines.AddRange(MayhemPolicy.DescribeLines(mayhem).Select(line => "  " + line));

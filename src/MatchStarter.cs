@@ -4,8 +4,9 @@ using ITimer = DeadworksManaged.Api.ITimer;
 /// <summary>Moves players and heroes from the lobby into the engine, at the start and for late joins.</summary>
 internal sealed class MatchStarter(LobbyState state)
 {
-	public static void InviteSpectator(CCitadelPlayerController player) =>
-		Chat.PrintToChat(player, "[Lobby] Join with /amber <hero> or /sapphire <hero>. Use random for a random hero.");
+	public void InviteSpectator(CCitadelPlayerController player) =>
+		Chat.PrintToChat(player, state.Settings.BattleRoyale != null ? $"[Lobby] {LobbyState.NoLateJoin}"
+			: "[Lobby] Join with /amber <hero> or /sapphire <hero>. Use random for a random hero.");
 
 	public void Start(string startedBy)
 	{

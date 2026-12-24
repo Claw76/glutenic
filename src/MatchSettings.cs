@@ -39,19 +39,24 @@ public sealed record MayhemSettings(
 
 public sealed record HarborBalanceSettings;
 
-/// <summary>Shop and modifier changes do not change the engine target.</summary>
+public sealed record BattleRoyaleSettings;
+
+/// <summary>Shop, modifier and Battle Royale changes do not change the engine target.</summary>
 public sealed record MatchSettings(
 	MatchTarget Target,
 	LootboxSettings? Lootboxes = null,
 	MayhemSettings? Mayhem = null,
-	HarborBalanceSettings? HarborBalance = null)
+	HarborBalanceSettings? HarborBalance = null,
+	BattleRoyaleSettings? BattleRoyale = null)
 {
 	public bool UsesDraft => Target.Rules == MatchRules.StreetBrawl;
-	public string Name => UsesDraft ? "Street Brawl" : Lootboxes != null ? "Lootboxes" : "Normal";
+	public string Name => BattleRoyale != null ? "Battle Royale" : UsesDraft ? "Street Brawl" : Lootboxes != null ? "Lootboxes" : "Normal";
 	public string Title => $"{Name} {Target.TeamSize}v{Target.TeamSize}";
 
 	public string? StartBlockerFor(bool harborAvailable) => this switch
 	{
+		{ BattleRoyale: not null, Lootboxes: not null } => "Battle Royale cannot be combined with Lootboxes.",
+		{ BattleRoyale: not null, Target: var target } when target != MatchTarget.Midtown => "Battle Royale requires Normal 6v6 on Midtown.",
 		{ UsesDraft: true, Lootboxes: not null } => "Lootboxes require Normal rules.",
 		{ HarborBalance: not null, Target: var target } when target != MatchTarget.Harbor => "Harbor Balance requires the Harbor map.",
 		{ Target: var target } when target == MatchTarget.Harbor && !harborAvailable => "Harbor installation is not verified.",

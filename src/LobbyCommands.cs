@@ -94,7 +94,7 @@ public sealed partial class Plugin
 	[Command("christmas", Permission = LobbyController.VariantConfigPermission, Description = "Toggle the Christmas Broker in the lobby")]
 	public void CmdChristmas(Caller caller) => _lobby.Settings.Rule(caller, "christmas");
 
-	[Command("mode", "matchmode", Permission = LobbyController.VariantConfigPermission, Description = "Admin: set match mode (/mode <brawl|normal>)")]
+	[Command("mode", "matchmode", Permission = LobbyController.VariantConfigPermission, Description = "Admin: set match mode (/mode <brawl|normal|royale>)")]
 	public void CmdMode(Caller caller, params string[] args) => _lobby.Settings.Mode(caller, args);
 
 	[Command("matchmap", "setmap", Permission = LobbyController.VariantConfigPermission, Description = "Admin: set match map (/matchmap <midtown|harbor>)")]

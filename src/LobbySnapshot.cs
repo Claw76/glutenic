@@ -7,6 +7,7 @@ internal sealed class SavedLobby
 	public LootboxSettings? Lootboxes { get; set; }
 	public Dictionary<string, double>? Mayhem { get; set; }
 	public bool HarborBalance { get; set; }
+	public bool BattleRoyale { get; set; }
 	public bool CcProtection { get; set; }
 	public bool RareCorruption { get; set; }
 	public bool ChristmasBroker { get; set; } = true;
@@ -47,6 +48,7 @@ public sealed partial class LobbyState
 		Mayhem = Settings.Mayhem is { } mayhem
 			? MayhemPolicy.Controls.ToDictionary(c => c.Key, c => MayhemPolicy.GetValue(mayhem, c.Key)) : null,
 		HarborBalance = Settings.HarborBalance != null,
+		BattleRoyale = Settings.BattleRoyale != null,
 		CcProtection = CcProtection,
 		RareCorruption = RareCorruption,
 		ChristmasBroker = ChristmasBroker,
@@ -66,7 +68,8 @@ public sealed partial class LobbyState
 			MatchTarget.Find(saved.Map, saved.Rules),
 			saved.Lootboxes,
 			saved.Mayhem == null ? null : ApplyControls(MayhemPolicy.Defaults, saved.Mayhem),
-			saved.HarborBalance ? new HarborBalanceSettings() : null);
+			saved.HarborBalance ? new HarborBalanceSettings() : null,
+			saved.BattleRoyale ? new BattleRoyaleSettings() : null);
 		CcProtection = saved.CcProtection;
 		RareCorruption = saved.RareCorruption;
 		ChristmasBroker = saved.ChristmasBroker;
