@@ -70,6 +70,7 @@ case "$1" in
       [[ $(podman inspect --type container -f '{{.State.Status}}' "$name" 2>/dev/null || true) == exited ]]; then
       bash scripts/host stop
     fi
+    python3 scripts/game.py check > /dev/null
     # Here rather than in launch, because the systemd unit does not have dotnet in its PATH.
     bash scripts/host content "$root/plugins" "$root/content"
     systemd-run --user --unit="$name" --collect --service-type=oneshot \
@@ -83,7 +84,7 @@ case "$1" in
     echo "Server started. Run mise run join for the invite."
     ;;
   launch)
-    [[ -f $root/game/.ready ]] || { echo "Run mise run game first" >&2; exit 1; }
+    steam=$(python3 scripts/game.py check)
     mkdir -p "$root"/{steam/home,data/home,data/wineprefix,configs,logs,maps}
     cp server/* "$root/configs/"
 
@@ -100,7 +101,10 @@ case "$1" in
     if [[ ${STREET_BRAWL:-0} == 1 ]]; then
       server_name="Glutenic Street Brawl"
     fi
-    podman run -d --name "$name" --userns=keep-id:uid=1000,gid=1000 --user 1000:1000 \
+    # The game is a folder of links into Steam's. Podman must not relabel that folder for SELinux,
+    # so this container runs without a label. It still runs as a normal user in its own namespaces.
+    podman run -d --name "$name" --security-opt label=disable -v "$steam:$steam:ro" \
+      --userns=keep-id:uid=1000,gid=1000 --user 1000:1000 \
       --stop-timeout 15 --log-opt max-size=20mb \
       -e SERVER_PASSWORD -e SERVER_NAME="$server_name" -e SERVER_MAP=dl_midtown \
       -e DEADWORKS_VERSION=image -e AUTO_UPDATE=0 -e BRAWL_VARIANTS="${BRAWL_VARIANTS:-0}" \
