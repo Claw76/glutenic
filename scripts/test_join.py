@@ -57,6 +57,8 @@ def check_downloads(name: str, base: str) -> None:
     if (
         manifest["connect"] != steam_id
         or manifest["game_build"] != pinned
+        # Harbor is offered but not in use, so launchers get it in the background.
+        or manifest["maps_in_use"] != ["dl_midtown"]
         # run_probe sets a password. The manifest says so without revealing it.
         or manifest["password_required"] is not True
         or manifest["recipe"] != {"sha256": hashlib.sha256(recipe).hexdigest(), "size": len(recipe)}
