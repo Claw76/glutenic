@@ -61,6 +61,9 @@ jobs:
         with:
           install: false
           cache: false
+          # This job has the signing key, so it does not run whatever mise is newest.
+          version: 2026.12.15
+          sha256: 4c77424757584f22625ded67881298f1a7131da2284ad60aab6b765f24c96b2d
       - run: mise install minisign@2.0.1
       - name: Sign
         env:

@@ -86,7 +86,7 @@ run = "python3 scripts/stage_harbor.py"
 
 [tasks.test-scripts]
 description = "Run the unit tests of the Python scripts"
-run = "python3 -B tests/test_status.py && python3 -B tests/test_hot_reload.py && python3 -B tests/test_stage_harbor.py && python3 -B tests/test_check_updates.py"
+run = "python3 -B tests/test_status.py && python3 -B tests/test_hot_reload.py && python3 -B tests/test_stage_harbor.py && python3 -B tests/test_check_updates.py && python3 -B tests/test_release_keys.py && python3 -B tests/test_check_repo.py"
 
 [tasks.check-updates]
 description = "Online: compare the pins with the public Deadlock build and Deadworks release"

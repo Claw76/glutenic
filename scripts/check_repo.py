@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -21,7 +22,25 @@ def git(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=False)
 
 
+def hook_problem(hook: Path, installed: Path) -> str | None:
+    """The maintainer's copy has private branches and a hook that refuses to push them. Other copies have neither."""
+    if not hook.exists():
+        return None
+    if not installed.exists() or not os.access(installed, os.X_OK) or installed.read_bytes() != hook.read_bytes():
+        return f"the pre-push hook is missing or old: install -m 755 {hook} {installed}"
+    return None
+
+
+def check_hook() -> None:
+    # A worktree lacks the local hook file, so look in the main checkout, which shares its hooks.
+    common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip())
+    installed = Path(git("rev-parse", "--path-format=absolute", "--git-path", "hooks/pre-push").stdout.strip())
+    if problem := hook_problem(common.parent / "scripts/pre-push", installed):
+        fail(problem)
+
+
 def main() -> int:
+    check_hook()
     compat = json.loads((ROOT / "compat.json").read_text(encoding="utf-8"))
     required = {
         "deadlock_build",
