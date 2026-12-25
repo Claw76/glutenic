@@ -88,7 +88,7 @@ The 4v4 community map Harbor is off by default, because every player must then d
 
 ### Change the plugin during a match
 
-Edit files in `src/`, then run `mise run hot-reload`. It runs the C# tests and swaps the plugin while the match keeps running. Teams, settings, Mayhem overrides, open lobby panels, item variants, crowd control protection and Lootbox offers carry over; the map, heroes, items and souls stay in the engine. If the new plugin fails to load, the previous one goes back automatically.
+Edit files in `src/`, then run `mise run hot-reload`. It runs the C# tests and swaps the plugin while the match keeps running. Teams, settings, Mayhem overrides, open lobby panels, item variants, crowd control protection, Lootbox offers and Battle Royale eliminations carry over; the map, heroes, items and souls stay in the engine. If the new plugin fails to load, the previous one goes back automatically.
 
 - The running plugin must already support this. Install the first supporting version with `mise run stop` and `mise run brawl`.
 - The command refuses while a map loads or a match is starting. Retry a few seconds later.
@@ -120,6 +120,7 @@ The address and password are stored in `citadel/cfg/glutenic_reconnect.cfg`. Kee
 - Only the lobby host can start, end, swap, shuffle or randomize a match. Hosts are the connected admins, who have the permission `brawl.match.control` or `brawl.variants.configure`. Without one, it is the player who joined first, until they hand the role over with `/host <player name or #slot>`. Settings always need an admin.
 - Lootboxes mode (Normal rules) replaces the shop contents with tier-priced boxes. Admins configure it with `/lootboxes` or the lobby controls. The server reads item names and descriptions from its own game files at startup. Open the shop with the usual key. For an imbue, choose a compatible ability or use `/lootbox take <1-4>`. Press Esc or Close to leave without buying. Reopen the shop to resume a pending draw, including after reconnecting.
 - Admins can keep match settings across server restarts with `/preset <save|load|delete> <name>` and `/preset list`. The file is `configs/glutenic-presets.json`; it contains no players and nothing loads automatically.
+- Battle Royale (Normal Midtown 6v6) starts with `/mode royale` or the lobby button, and needs a player on each team. Whoever breaks a Tough Crate gets a random ordinary item. A player who dies or disconnects is out, and nobody can join late. The last survivor wins. There is no shrinking circle. Allies still cannot hurt each other and the Patrons still stand, so a team with several survivors usually wins by destroying the enemy Patron.
 - Corrupted/Enhanced flags are applied through `DraftVariants` and the network-state-changing accessor. Synthetic Corrupted variants for T1/T2/T5 are server-side content work-in-progress; client tooltip/effect verification still needs real-client playtesting.
 - The native draft-option panel only renders the Enhanced indicator, not the corrupted icon frame. The client bootstrap registers a layout-less `sb_draft_variants` panel; the server sends each player's team variant there and the bootstrap overlays the native corrupted item frame on main and bonus draft icons for Corrupted teams.
 
@@ -153,5 +154,6 @@ mise run stop
 ## Current limitations
 
 - Live client verification is still required for native hero selection, Alt+Tab, reconnect continuity and full rematch state. Check that the replacement shop appears immediately, Esc and Close release the cursor before any purchase, imbue buttons work and pending offers survive reconnect. Automated tests cover lobby and lootbox state, UI messages, client script dispatch, invite examples and launch/restore flows; `mise run test-lootboxes` covers the offline engine hooks.
+- Battle Royale has only been tested offline with bots. With real clients, check breaking a crate by heavy melee, the item it gives, and what eliminated players and the winner see. `mise run test-battle-royale` covers the server side.
 - Launcher updates work only in release builds. There is no release yet, so the update has not run against GitHub or on Windows.
 - No game files, credentials, `.local/` state or generated caches belong in git.

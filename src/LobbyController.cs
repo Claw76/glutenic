@@ -250,7 +250,7 @@ public sealed class LobbyController
 		{
 			TrackPlayingTeam(controller, member);
 			if (!member.IsAssigned)
-				MatchStarter.InviteSpectator(controller);
+				_starter.InviteSpectator(controller);
 		}
 	}
 
@@ -578,7 +578,7 @@ public sealed class LobbyController
 		caller.Reply("[Lobby] License and source code: /source");
 		if (caller.HasPermission(VariantConfigPermission))
 		{
-			caller.Reply("[Lobby] Admin: /mode <brawl|normal>, /matchmap <midtown|harbor>");
+			caller.Reply("[Lobby] Admin: /mode <brawl|normal|royale>, /matchmap <midtown|harbor>");
 			if (_state.Settings.Target == MatchTarget.Harbor)
 				caller.Reply("[Lobby] Admin: /harborbalance [on|off]");
 			if (_state.Settings.UsesDraft)
@@ -721,6 +721,8 @@ public sealed class LobbyController
 		Chat.PrintToChat(slot, "[Lobby] Chat commands: /amber, /sapphire, /spec, /hero <name|random>, /lobby, /lobbyhelp. The lobby host uses /start.");
 		if (_state.Settings.Lootboxes is { } loot)
 			Chat.PrintToChat(slot, $"[Lobby] Lootboxes: {LootboxCatalog.PoolLabel(loot.Pool)} pool / {LootboxCatalog.LayoutLabel(loot.Layout)} boxes");
+		if (_state.Settings.BattleRoyale != null)
+			Chat.PrintToChat(slot, $"[Lobby] Battle Royale: {BattleRoyalePolicy.Rules}");
 	}
 
 	private void SendSummary(Action<string> send)

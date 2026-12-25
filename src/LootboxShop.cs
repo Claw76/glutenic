@@ -42,8 +42,8 @@ public sealed class LootboxShop
 		public int Slot => Controller.Slot;
 		public ulong Id => PlayerId(Controller);
 		public Heroes Hero => Pawn.HeroID;
-		public List<string> Owned => OwnedItems(Pawn);
-		public int TotalSlots => TotalItemSlots(Pawn);
+		public List<string> Owned => ItemSlots.Owned(Pawn);
+		public int TotalSlots => ItemSlots.Total(Pawn);
 		public int Souls => Pawn.GetCurrency(ECurrencyType.EGold);
 	}
 
@@ -528,10 +528,6 @@ public sealed class LootboxShop
 	private static ulong PlayerId(CCitadelPlayerController controller) =>
 		controller.PlayerSteamId != 0 ? controller.PlayerSteamId : 0x8000000000000000UL | (uint)controller.Slot;
 
-	private static List<string> OwnedItems(CCitadelPlayerPawn pawn) =>
-		[.. pawn.AbilityComponent.Abilities.Where(a => a.IsValid && a.IsItem).Select(a => a.AbilityName)
-			.Where(name => !string.IsNullOrWhiteSpace(name)).Distinct(StringComparer.OrdinalIgnoreCase)];
-
 	private void EnsureBaseline(ulong playerId, IEnumerable<string> owned) =>
 		_baselineItems.TryAdd(playerId, new HashSet<string>(owned, StringComparer.OrdinalIgnoreCase));
 
@@ -558,22 +554,6 @@ public sealed class LootboxShop
 		{
 			_allowInternalCurrency = false;
 		}
-	}
-
-	private static int TotalItemSlots(CCitadelPlayerPawn pawn)
-	{
-		int flex = 0;
-		try
-		{
-			foreach (var team in GameEntities.OfType<Schema.CCitadelTeam>())
-				if (team.m_iTeamNum == pawn.TeamNum)
-					flex = Math.Max(flex, BitOperations.PopCount((uint)team.m_nFlexSlotsUnlocked));
-		}
-		catch
-		{
-			flex = 0;
-		}
-		return Math.Min(LootboxCatalog.DefaultItemSlots + flex, LootboxCatalog.MaxItemSlots);
 	}
 
 	private static string ResolveOwnedItem(IReadOnlyCollection<string> owned, string query)

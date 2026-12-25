@@ -16,7 +16,9 @@ internal sealed class MatchRuntime : IDisposable
 	private CrowdControl? _guard;
 	private MayhemSettings? _mayhemSettings;
 	private LootboxShop? _lootboxes;
+	private BattleRoyaleRuntime? _battleRoyale;
 	internal LootboxShop? Shop => _lootboxes;
+	internal BattleRoyaleRuntime? BattleRoyale => _battleRoyale;
 
 	public MatchRuntime(LobbyState lobby, ServerOptions options, SavedMatch? saved = null)
 	{
@@ -27,7 +29,10 @@ internal sealed class MatchRuntime : IDisposable
 			_draft = new StreetBrawlDraft(lobby, options.VariantsEnabled);
 		SyncMayhem();
 		if (lobby.Phase == LobbyPhase.InMatch)
+		{
 			BindShop();
+			BindBattleRoyale(saved?.BattleRoyale);
+		}
 		if (saved?.Draft is { } draft)
 			_draft?.Restore(draft);
 		if (saved?.CrowdControl is { } control)
@@ -43,6 +48,7 @@ internal sealed class MatchRuntime : IDisposable
 		Draft = _draft?.Save(),
 		CrowdControl = _guard?.Save(),
 		Shop = _lootboxes?.Save(),
+		BattleRoyale = _battleRoyale?.Save(),
 	};
 
 	/// <summary>Restarts the effects that unloading the old plugin switched off.</summary>
@@ -60,6 +66,13 @@ internal sealed class MatchRuntime : IDisposable
 		if (_lootboxes == null && _target.Rules == MatchRules.Normal
 			&& _lobby.Settings.Target == _target && _lobby.Settings.Lootboxes is { } settings)
 			_lootboxes = new LootboxShop(settings);
+	}
+
+	private void BindBattleRoyale(SavedBattleRoyale? saved = null)
+	{
+		if (_battleRoyale == null && _target == MatchTarget.Midtown
+			&& _lobby.Settings.Target == _target && _lobby.Settings.BattleRoyale != null)
+			_battleRoyale = new BattleRoyaleRuntime(_lobby, saved);
 	}
 
 	public void InitializeRules()
@@ -86,7 +99,10 @@ internal sealed class MatchRuntime : IDisposable
 	{
 		SyncMayhem();
 		if (newState == EGameState.GameInProgress)
+		{
 			BindShop();
+			BindBattleRoyale();
+		}
 		_lootboxes?.OnGameStateChanged(newState);
 	}
 
@@ -100,6 +116,7 @@ internal sealed class MatchRuntime : IDisposable
 			_draft.Tick();
 		_mayhem?.Tick();
 		_lootboxes?.Tick();
+		_battleRoyale?.Tick();
 		if (_lobby.CcProtection && _lobby.Phase == LobbyPhase.InMatch && GameRules.IsValid
 			&& GameRules.GameState == EGameState.GameInProgress)
 			(_guard ??= new CrowdControl()).Tick();
@@ -172,4 +189,5 @@ internal sealed class SavedMatch
 	public SavedDraft? Draft { get; set; }
 	public Dictionary<int, SavedControl>? CrowdControl { get; set; }
 	public SavedShop? Shop { get; set; }
+	public SavedBattleRoyale? BattleRoyale { get; set; }
 }

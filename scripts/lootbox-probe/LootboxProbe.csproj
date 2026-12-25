@@ -17,6 +17,7 @@
     <Compile Include="../../src/LootboxState.cs" />
     <Compile Include="../../src/LootboxUi.cs" />
     <Compile Include="../../src/LootboxShop.cs" />
+    <Compile Include="../../src/ItemSlots.cs" />
     <Compile Include="../../src/LobbyHeroes.cs" />
     <ProjectReference Include="../../content/Glutenic.Content.csproj" />
   </ItemGroup>

@@ -32,6 +32,11 @@ internal static class LobbyUiEvents
 
 		panel.On(LobbyUi.EvSelectTarget, e =>
 		{
+			if (e.ArgAt(0) == "royale")
+			{
+				settings.BattleRoyale(Caller.Of(e.Caller));
+				return;
+			}
 			MatchTarget? target = e.ArgAt(0).Trim().ToLowerInvariant() switch
 			{
 				"brawl" => MatchTarget.Brawl,

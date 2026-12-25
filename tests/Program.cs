@@ -8,3 +8,4 @@ SetupTests.Run();
 JoinTests.Run();
 LobbyTests.RunAll();
 LootboxTests.RunAll();
+BattleRoyaleTests.Run();

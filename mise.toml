@@ -55,6 +55,11 @@ description = "Exercise Lootbox purchase, resale and undo interception in an iso
 depends = ["sdk"]
 run = "python3 -B scripts/test_lootboxes.py"
 
+[tasks.test-battle-royale]
+description = "Verify Battle Royale crates, eliminations and the win in an isolated offline Deadworks server"
+depends = ["sdk"]
+run = "python3 -B scripts/test_battle_royale.py"
+
 [tasks.test-content]
 description = "Check custom content in isolated offline servers, built by glutenic-host and by the launcher"
 depends = ["build"]

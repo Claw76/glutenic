@@ -145,15 +145,23 @@ public sealed class LobbyUi
 		if (viewerIsAdmin)
 		{
 			var target = state.Settings.Target;
+			bool royale = state.Settings.BattleRoyale != null;
 			string harborLabel = state.IsHarborAvailable ? "Harbor 4v4" : "Harbor (N/A)";
 			string harborAccent = state.IsHarborAvailable ? "#A6E3A1" : DimText;
 			sidebar.Add(
 				UI.Horizontal("adminTargetRow").Css("width: 100%; margin-bottom: 6px")
 					.Add(
 						CompactToggleButton("btnTargetBrawl", "Brawl", EvSelectTarget, "brawl", target == MatchTarget.Brawl, "#E8C55A", false),
-						CompactToggleButton("btnTargetMidtown", "Midtown 6v6", EvSelectTarget, "midtown", target == MatchTarget.Midtown, "#8BA8F8", true),
-						CompactToggleButton("btnTargetHarbor", harborLabel, EvSelectTarget, "harbor", target == MatchTarget.Harbor, harborAccent, true)));
+						CompactToggleButton("btnTargetMidtown", "Midtown 6v6", EvSelectTarget, "midtown", target == MatchTarget.Midtown && !royale, "#8BA8F8", true),
+						CompactToggleButton("btnTargetHarbor", harborLabel, EvSelectTarget, "harbor", target == MatchTarget.Harbor, harborAccent, true)),
+				UI.Horizontal("adminRoyaleRow").Css("width: 100%; margin-bottom: 6px")
+					.Add(CompactToggleButton("btnBattleRoyale", "Battle Royale 6v6", EvSelectTarget, "royale", royale, "#E8C55A", false)));
 		}
+
+		if (state.Settings.BattleRoyale != null)
+			sidebar.Add(
+				SettingRow("Tough Crates - Random item", "#E8C55A"),
+				SettingRow("Victory - Last survivor", "#A6E3A1"));
 
 		if (state.Settings.Target == MatchTarget.Harbor)
 			sidebar.Add(HarborBalanceRow(state.Settings.HarborBalance != null, viewerIsAdmin));
@@ -219,7 +227,7 @@ public sealed class LobbyUi
 
 	private static void AddLootboxSettings(UINode sidebar, LobbyState state, bool viewerIsAdmin)
 	{
-		if (state.Settings.UsesDraft)
+		if (state.Settings.UsesDraft || state.Settings.BattleRoyale != null)
 			return;
 		if (state.Settings.Lootboxes is { } loot)
 		{

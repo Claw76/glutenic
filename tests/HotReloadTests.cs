@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using DeadworksManaged.Api;
 
@@ -12,6 +13,7 @@ internal static class HotReloadTests
 		TestAwayPlayer();
 		TestChosenHost();
 		TestLootboxes();
+		TestBattleRoyale();
 		TestControlWindow();
 		TestEmptyMatchWait();
 		TestValidity();
@@ -157,6 +159,29 @@ internal static class HotReloadTests
 		Assert(restored.TryDecline(ana, souls => { refunded = souls; return true; }).Ok && refunded == 800, "Restored offer still works");
 	}
 
+	private static void TestBattleRoyale()
+	{
+		var state = new LobbyState(new MatchSettings(MatchTarget.Midtown, BattleRoyale: new()));
+		Assert(Reload(state).Settings == state.Settings, "Battle Royale survives");
+
+		const ulong ana = 1000, bot = 0x8000000000000001UL;
+		var running = new BattleRoyaleState();
+		running.Start([new(ana, 2, "Ana"), new(1001, 3, "Ben"), new(bot, 3, "Bot")]);
+		running.Observe(new HashSet<ulong> { ana, bot });
+		var session = new SavedSession { Match = { BattleRoyale = new()
+		{
+			Entrants = [.. running.Entrants], OutcomeApplied = true, IntactCrates = { 7 },
+		} } };
+		var saved = HotReload.Decode(HotReload.Encode(session)).Match.BattleRoyale!;
+		Assert(saved.OutcomeApplied && saved.IntactCrates.SequenceEqual([7u]), "Outcome and intact crates survive");
+		var restored = new BattleRoyaleState();
+		restored.Start(saved.Entrants);
+		Assert(restored.Entrants.SequenceEqual(running.Entrants) && restored.IsEliminated(1001) && !restored.Finished,
+			"Players and eliminations survive");
+		restored.Observe(new HashSet<ulong> { ana, 1001 });
+		Assert(restored.Finished && restored.Winner?.Key == ana, "The restored match can still be won");
+	}
+
 	private static void TestControlWindow()
 	{
 		// Reload in the middle of a stun. Protection must trigger at the same moment as without one.
@@ -212,7 +237,8 @@ internal static class HotReloadTests
 
 		// A snapshot from older code lacks new fields and may contain removed ones.
 		var old = HotReload.Decode("""{"Map":"dl_midtown","Removed":1,"Lobby":{"Map":"dl_midtown","Rules":1}}""");
-		Assert(old.Lobby.ChristmasBroker && old.Lobby.Members.Count == 0 && old.Lobby.Returning.Count == 0 && old.Match.Shop == null && old.EmptyMatchDeadline == null, "Missing fields use defaults");
+		Assert(old.Lobby.ChristmasBroker && old.Lobby.Members.Count == 0 && old.Lobby.Returning.Count == 0 && old.Match.Shop == null
+			&& !old.Lobby.BattleRoyale && old.Match.BattleRoyale == null && old.EmptyMatchDeadline == null, "Missing fields use defaults");
 	}
 
 	private static SavedSession Session(LobbyState state) => new() { Lobby = state.Save() };

@@ -67,7 +67,9 @@ internal static class PresetTests
 	private static void TestRoundTrip()
 	{
 		var midtown = new LobbyState(new MatchSettings(MatchTarget.Midtown));
-		foreach (var saved in new[] { HarborLobby(), BrawlLobby(), midtown })
+		var royale = new LobbyState();
+		Assert(royale.TryEnableBattleRoyale(out string enabled), enabled);
+		foreach (var saved in new[] { HarborLobby(), BrawlLobby(), midtown, royale })
 		{
 			var preset = SaveAndRead(saved);
 			// Start from settings that differ, so that values missing in the preset show up too.

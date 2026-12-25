@@ -55,13 +55,14 @@ internal sealed class LobbySettingsCommands(LobbyState state, Func<Caller, bool>
 	public void Mode(Caller caller, string[] args) => Configure(caller, "change the match mode", (out string message) =>
 	{
 		if (args.Length == 0)
-			return Fail($"Current match: {state.Settings.Title} on {state.Settings.Target.MapName} ({state.Settings.Target.Map}). Usage: /mode <brawl|normal>", out message);
+			return Fail($"Current match: {state.Settings.Title} on {state.Settings.Target.MapName} ({state.Settings.Target.Map}). Usage: /mode <brawl|normal|royale>", out message);
 		return args[0].Trim().ToLowerInvariant() switch
 		{
 			"brawl" or "streetbrawl" or "street_brawl" => TryTarget(MatchTarget.Brawl, out message),
 			"normal" or "standard" => TryTarget(
 				state.Settings.Target == MatchTarget.Harbor ? MatchTarget.Harbor : MatchTarget.Midtown, out message),
-			_ => Fail("Unknown mode. Use: /mode brawl or /mode normal", out message),
+			"royale" or "br" or "battleroyale" or "battle_royale" => TryBattleRoyale(out message),
+			_ => Fail("Unknown mode. Use: /mode brawl, /mode normal or /mode royale", out message),
 		};
 	});
 
@@ -81,6 +82,16 @@ internal sealed class LobbySettingsCommands(LobbyState state, Func<Caller, bool>
 	public void Target(Caller caller, MatchTarget target) =>
 		Configure(caller, "change the match mode or map", (out string message) => TryTarget(target, out message));
 
+	public void BattleRoyale(Caller caller) => Configure(caller, "change the match mode", TryBattleRoyale);
+
+	private bool TryBattleRoyale(out string message)
+	{
+		if (!state.TryEnableBattleRoyale(out message))
+			return false;
+		message = WithReloadHint(message);
+		return true;
+	}
+
 	private bool TryTarget(MatchTarget target, out string message)
 	{
 		EngineSettings.SyncHarborAvailability(state);
@@ -89,6 +100,7 @@ internal sealed class LobbySettingsCommands(LobbyState state, Func<Caller, bool>
 			Target = target,
 			HarborBalance = target == MatchTarget.Harbor ? state.Settings.HarborBalance : null,
 			Lootboxes = target.Rules == MatchRules.StreetBrawl ? null : state.Settings.Lootboxes,
+			BattleRoyale = null,
 		};
 		if (!state.TryConfigure(next, out message))
 			return false;
