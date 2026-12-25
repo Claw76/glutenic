@@ -14,7 +14,7 @@ Made in [AI:W](https://0rwx.com/) collaboration: AI has read and write access to
 - **Host on Windows:** see [below](#host-on-windows). Not tested on a real Windows PC yet.
 - **Host on Linux or develop:** see [below](#host-on-linux).
 
-Compatibility pins live in [compat.json](compat.json): Deadlock build 6957, the Deadworks v0.6.9 release image digest, bootstrap v9, OpenTunnel commit and launcher version. The server and SDK use the same release image.
+Compatibility pins live in [compat.json](compat.json): Deadlock build 6962, the Deadworks v0.6.9 release image digest, bootstrap v9, OpenTunnel commit and launcher version. The server and SDK use the same release image.
 
 **Christmas Broker** defaults on. Admins can toggle it with the sidebar or `/christmas` before starting. Valve controls offers, stock and mode restrictions. Broker grants retain their native flags regardless of team variant.
 
