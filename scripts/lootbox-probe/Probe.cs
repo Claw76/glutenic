@@ -163,7 +163,7 @@ public sealed class Probe : DeadworksPluginBase
 		Expect("lootbox_buy_charge=800", buy.Ok && Gold(bot) == 4200, $"gold={Gold(bot)} {buy.Message}");
 
 		string item = buy.Offer!.Item.Name;
-		var take = shop.TakeOffer(bot);
+		var take = Take(shop, bot);
 		var granted = Pawn(bot).AbilityComponent.Abilities.FirstOrDefault(a => a.IsValid && a.IsItem && a.AbilityName == item);
 		Expect("lootbox_take_ordinary=ok", take.Ok && Gold(bot) == 4200 && granted is { IsValid: true } && (granted.UpgradeBits & 130) == 0,
 			$"gold={Gold(bot)} bits={granted?.UpgradeBits} {take.Message}");
@@ -188,13 +188,17 @@ public sealed class Probe : DeadworksPluginBase
 		Next(0.6, CheckRefunds);
 	}
 
+	/// <summary>Boxes are random, and some items need an ability to imbue.</summary>
+	private static LootboxActionResult Take(LootboxShop shop, CCitadelPlayerController bot) =>
+		shop.BuildView(bot, Pawn(bot)).ImbueSlots is [var slot, ..] ? shop.TakeOffer(bot, slot) : shop.TakeOffer(bot);
+
 	private void CheckRefunds()
 	{
 		var shop = _shop!;
 		var bot = _bots[0];
 		Reset(bot);
 		var buy = shop.BuyBox(bot, 1, null);
-		Require(buy.Ok && shop.TakeOffer(bot).Ok, $"native undo setup failed: {buy.Message}");
+		Require(buy.Ok && Take(shop, bot).Ok, $"native undo setup failed: {buy.Message}");
 		string item = buy.Offer!.Item.Name;
 		bool sold = Pawn(bot).SellItem(item); // native immediate undo path within 10s window
 		for (int i = 0; i < 3; i++)
