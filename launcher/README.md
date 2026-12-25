@@ -80,7 +80,7 @@ target/debug/glutenic-launcher --snap password.png --scene password
 RUNE_PREFS_DIR=/tmp/glutenic-prefs target/debug/glutenic-launcher --realtime --snap live.png --at 1.0
 ```
 
-Scenes: `preview` (ready to join), `trust`, `password`, `download`, `invalid` (typo in the code),
+Scenes: `preview` (ready to join), `later` (ready while a map downloads), `trust`, `password`, `download`, `invalid` (typo in the code),
 `empty`, `update` (new version available), `worst` (long server name and folder path), and
 `recent-one` and `recent-five` (saved servers, including the longest names). The scenes may detect the local Deadlock folder at scene setup; use a
 fake `HOME`/Steam tree for hermetic snapshots or Join/Restore action-script tests.

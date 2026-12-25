@@ -711,8 +711,13 @@ public static class LobbyTests
 			"Refuse switching to 4v4 Harbor while 5 players are on Amber");
 
 		state.TryJoinTeam(4, LobbyTeam.Sapphire, 0, out _);
+		state.SetLoadedMatch("dl_midtown", MatchRules.Normal);
+		Assert(state.MapsInUse.SequenceEqual(["dl_midtown"]), "A player can join without the map before it is selected");
 		Assert(state.TryConfigure(harbor, out _) && state.MaxTeamSize == 4 && state.CanStartMatch(out _),
 			"Switch to 4v4 Normal Harbor once teams fit");
+		Assert(state.MapsInUse.SequenceEqual(["dl_midtown", "dl_harbor"]), "The selected map is needed before it loads");
+		state.SetLoadedMatch("dl_harbor", MatchRules.Normal);
+		Assert(state.MapsInUse.SequenceEqual(["dl_harbor"]), "Each map is listed once");
 		Assert(state.Settings.HarborBalance == null && state.BuildTextSummary().Contains("Harbor Balance: OFF"),
 			"HarborBalance defaults off");
 		Assert(state.TryConfigure(harbor with { HarborBalance = new() }, out _) && state.CanStartMatch(out _),

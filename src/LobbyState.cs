@@ -62,7 +62,7 @@ public sealed partial class LobbyState
 	public const int DisplaySpectatorSlots = 2;
 
 	/// <summary>
-	/// Whether the host enabled Harbor. If not, players did not get the map from the launcher,
+	/// Whether the host enabled Harbor. If not, players do not get the map from the launcher,
 	/// so it stays unavailable even when the server has it.
 	/// </summary>
 	public bool HarborEnabled { get; init; }
@@ -99,6 +99,12 @@ public sealed partial class LobbyState
 
 	public string? LoadedMap { get; private set; }
 	public MatchRules? LoadedRules { get; private set; }
+	/// <summary>
+	/// The loaded map and the one that the next match uses. A player who joins needs both now;
+	/// the launcher downloads the server's other maps in the background.
+	/// </summary>
+	public IReadOnlyList<string> MapsInUse => LoadedMap is { } map && map != Settings.Target.Map
+		? [map, Settings.Target.Map] : [Settings.Target.Map];
 	public bool NeedsReload => LoadedMap != null && Settings.Target.RequiresReload(LoadedMap, LoadedRules);
 
 	public void SetLoadedMatch(string? map, MatchRules? rules)

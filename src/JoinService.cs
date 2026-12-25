@@ -10,11 +10,13 @@ internal sealed class JoinService : IDisposable
 {
 	private readonly ContentServer _server;
 	private readonly OpenTunnel _tunnel;
-	private volatile ServerInfo _info = new(null, "", true);
+	private volatile ServerInfo _info = new(null, "", true, []);
+	private readonly Func<IReadOnlyList<string>> _mapsInUse;
 	private long? _lastRefresh;
 
-	private JoinService(ContentStore content, string exe, string keys)
+	private JoinService(ContentStore content, string exe, string keys, Func<IReadOnlyList<string>> mapsInUse)
 	{
+		_mapsInUse = mapsInUse;
 		_server = new ContentServer(path => content.Respond(path, _info with { Address = SteamAddress() }));
 		try
 		{
@@ -28,7 +30,8 @@ internal sealed class JoinService : IDisposable
 	}
 
 	/// <param name="exe">The path to opentunnel.exe, or null to stay offline.</param>
-	public static JoinService? TryStart(string? exe)
+	/// <param name="mapsInUse">The maps a player must have to join right now.</param>
+	public static JoinService? TryStart(string? exe, Func<IReadOnlyList<string>> mapsInUse)
 	{
 		if (string.IsNullOrEmpty(exe))
 			return null;
@@ -36,7 +39,7 @@ internal sealed class JoinService : IDisposable
 		{
 			var content = ContentStore.Load(Path.Combine(ServerFolders.Citadel, "deadworks_mods"),
 				typeof(JoinService).Module.ModuleVersionId);
-			return new JoinService(content, exe, Path.Combine(ServerFolders.Binaries, "configs", "opentunnel"));
+			return new JoinService(content, exe, Path.Combine(ServerFolders.Binaries, "configs", "opentunnel"), mapsInUse);
 		}
 		catch (Exception ex)
 		{
@@ -50,9 +53,10 @@ internal sealed class JoinService : IDisposable
 	{
 		string name = ConVar.Find("hostname")?.GetString() ?? "";
 		bool passwordRequired = ConVar.Find("sv_password")?.GetString() is not (null or "");
+		var maps = _mapsInUse();
 		ServerInfo current = _info;
-		if (current.Name != name || current.PasswordRequired != passwordRequired)
-			_info = new(null, name, passwordRequired);
+		if (current.Name != name || current.PasswordRequired != passwordRequired || !current.MapsInUse.SequenceEqual(maps))
+			_info = new(null, name, passwordRequired, maps);
 	}
 
 	/// <summary>Refresh at most once per second of real time. Call this on the game thread.</summary>
