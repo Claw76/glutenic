@@ -3,11 +3,13 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="../../.local/sdk/*.dll" Private="false" />
     <Compile Include="../../src/MayhemPolicy.cs" />
     <Compile Include="../../src/TotalMayhem.cs" />
+    <Compile Include="../../src/SoloTeams.cs" />
     <Compile Include="../../src/CrowdControl.cs" />
     <Compile Include="../../src/MatchEngine.cs" />
     <Compile Include="../../src/MatchSettings.cs" />
