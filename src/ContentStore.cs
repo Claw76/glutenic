@@ -77,6 +77,10 @@ internal sealed class ContentStore
 			json.WriteString("connect", address);
 			json.WriteBoolean("password_required", server.PasswordRequired);
 			json.WriteNumber("game_build", GameBuild);
+			json.WriteStartArray("maps_in_use");
+			foreach (string map in server.MapsInUse)
+				json.WriteStringValue(map);
+			json.WriteEndArray();
 			json.WriteStartObject("recipe");
 			json.WriteString("sha256", _recipeHash);
 			json.WriteNumber("size", _recipe.Length);
@@ -88,6 +92,7 @@ internal sealed class ContentStore
 }
 
 /// <param name="Address">The Steam address for "connect", or null before Steam logged the server in.</param>
-internal sealed record ServerInfo(string? Address, string Name, bool PasswordRequired);
+/// <param name="MapsInUse">The loaded and the selected map. Players can download others later.</param>
+internal sealed record ServerInfo(string? Address, string Name, bool PasswordRequired, IReadOnlyList<string> MapsInUse);
 
 internal sealed record HttpReply(int Status, string Type, byte[] Body);

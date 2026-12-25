@@ -27,7 +27,7 @@ case "$1" in
     ;;
   content)
     # Build item data from the plugins in a folder: scripts/host content <plugins> <output>
-    # GLUTENIC_MAPS=dl_harbor adds the optional map, which every player must then download.
+    # GLUTENIC_MAPS=dl_harbor adds the optional map, which every player must then download at some point.
     dotnet host/bin/Release/net10.0/glutenic-host.dll build \
       --game "$root/game/game/citadel" --plugins "$2" --sdk "$root/sdk" --out "$3"
     ;;

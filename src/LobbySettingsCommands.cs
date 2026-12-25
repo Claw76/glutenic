@@ -104,7 +104,8 @@ internal sealed class LobbySettingsCommands(LobbyState state, Func<Caller, bool>
 		};
 		if (!state.TryConfigure(next, out message))
 			return false;
-		message = WithReloadHint($"Match set to {state.Settings.Title} on {target.MapName}.");
+		message = WithReloadHint($"Match set to {state.Settings.Title} on {target.MapName}.")
+			+ (target == MatchTarget.Harbor ? " Players still downloading the map must rejoin when their launcher is done." : "");
 		return true;
 	}
 

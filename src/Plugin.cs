@@ -31,7 +31,7 @@ public sealed partial class Plugin : DeadworksPluginBase
 			throw;
 		}
 		HotReload.Clear();
-		_join = JoinService.TryStart(_options.Tunnel);
+		_join = JoinService.TryStart(_options.Tunnel, () => _lobby.State.MapsInUse);
 		if (isReload)
 			_join?.RefreshInfo();
 		Console.WriteLine($"[Glutenic] {(isReload ? "Reloaded" : "Loaded")} {Name}");
@@ -78,8 +78,9 @@ public sealed partial class Plugin : DeadworksPluginBase
 
 	public override void OnStartupServer()
 	{
-		_join?.RefreshInfo();
 		_lobby.OnStartupServer();
+		// The last frames before an empty server hibernates may not refresh this again.
+		_join?.RefreshInfo();
 		_match?.Dispose();
 		_match = new MatchRuntime(_lobby.State, _options);
 	}

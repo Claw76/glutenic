@@ -131,7 +131,10 @@ struct State {
     trusted: Vec<String>,
     recent: Vec<Recent>,
     transfer: Transfer,
+    /// The running download. With a finished pack, it is the one for `later` maps.
     cancel: Option<CancelToken>,
+    /// How far the download of maps for later matches is.
+    later: Option<Progress>,
     game_dir: Option<PathBuf>,
     folder: FolderState,
     folder_error: Option<String>,
@@ -172,6 +175,7 @@ impl State {
             recent: Vec::new(),
             transfer: Transfer::Idle,
             cancel: None,
+            later: None,
             game_dir: None,
             folder: FolderState::Detecting,
             folder_error: None,
@@ -204,6 +208,7 @@ impl State {
         if let Some(cancel) = &self.cancel {
             cancel.cancel();
         }
+        self.later = None;
         self.transfer = Transfer::Idle;
     }
 
@@ -234,13 +239,8 @@ impl State {
         let handle = self.handle.clone();
         let spawned = rune::task::spawn("glutenic modpack", move || {
             let report = |step| {
-                let ticket = cancel.clone();
-                handle.update(move |s, tx| {
-                    let current = s.cancel.as_ref().is_some_and(|other| other.ptr_eq(&ticket));
-                    if current && !ticket.is_cancelled() {
-                        s.transfer = Transfer::Active(step);
-                        tx.instant();
-                    }
+                report_progress(&handle, &cancel, step, |s, step| {
+                    s.transfer = Transfer::Active(step);
                 });
             };
             let result = fetch(id, trusted, &game, &cancel, &report).map(|fetched| {
@@ -266,7 +266,9 @@ impl State {
                                 Ok(false) => {}
                                 Err(error) => s.set_status(StatusTone::Error, error.to_string()),
                             }
-                            Transfer::Ready(Arc::new(pack))
+                            let pack = Arc::new(pack);
+                            s.download_later_maps(&pack);
+                            Transfer::Ready(pack)
                         }
                         Ok((Fetched::Untrusted(server), _)) => Transfer::Ask(server),
                         Err(error) => Transfer::Failed(error.to_string()),
@@ -278,6 +280,43 @@ impl State {
         if spawned.is_err() {
             self.cancel = None;
             self.transfer = Transfer::Failed("Could not start the download.".into());
+        }
+    }
+
+    /// Download maps that the current match does not use, while the player can already join.
+    /// It uses the same slot as `refresh_pack`, because both write the same cache files.
+    fn download_later_maps(&mut self, pack: &Arc<Pack>) {
+        if pack.later.is_empty() || self.cancel.is_some() {
+            return;
+        }
+        let cancel = CancelToken::new();
+        self.cancel = Some(cancel.clone());
+        self.later = Some(Progress::CheckingMaps);
+        let (handle, pack) = (self.handle.clone(), Arc::clone(pack));
+        let spawned = rune::task::spawn("glutenic maps", move || {
+            let report = &mut |step| {
+                report_progress(&handle, &cancel, step, |s, step| s.later = Some(step));
+            };
+            let result = flow::download_later_maps(&pack, &cancel, report);
+            handle.update(move |s, tx| {
+                s.cancel = None;
+                if cancel.is_cancelled() {
+                    s.refresh_pack();
+                } else {
+                    s.later = None;
+                    if let Err(error) = result {
+                        let text = format!(
+                            "No map for later matches: {error} Paste the invite again to retry."
+                        );
+                        s.set_status(StatusTone::Error, text);
+                    }
+                }
+                tx.instant();
+            });
+        });
+        if spawned.is_err() {
+            self.cancel = None;
+            self.later = None;
         }
     }
 
@@ -587,7 +626,7 @@ impl State {
                 s.recent = list;
                 s.set_status(StatusTone::Success, launched_text(mode, saved));
             }
-            Err(error @ flow::JoinError::ServerChanged) => {
+            Err(error @ (flow::JoinError::ServerChanged | flow::JoinError::MapNeeded)) => {
                 s.status = None;
                 s.transfer = Transfer::Failed(error.to_string());
             }
@@ -613,6 +652,23 @@ impl State {
             Err(error) => s.set_status(StatusTone::Error, format!("Could not restore: {error}")),
         });
     }
+}
+
+/// Show a step of the running download, unless it was cancelled.
+fn report_progress(
+    handle: &AppHandle<State>,
+    cancel: &CancelToken,
+    step: Progress,
+    show: fn(&mut State, Progress),
+) {
+    let ticket = cancel.clone();
+    handle.update(move |s, tx| {
+        let current = s.cancel.as_ref().is_some_and(|other| other.ptr_eq(&ticket));
+        if current && !ticket.is_cancelled() {
+            show(s, step);
+            tx.instant();
+        }
+    });
 }
 
 /// What the status line says after a join. A list that could not be saved is only a remark.
@@ -708,8 +764,18 @@ fn show_ready(s: &mut State, name: &str, password_required: bool) {
             game: game.clone(),
             bytes: Vec::new(),
             maps: Vec::new(),
+            later: Vec::new(),
+            map_cache: PathBuf::new(),
         }));
     }
+}
+
+fn scene_later(s: &mut State) {
+    show_ready(s, "Glutenic Street Brawl", false);
+    s.later = Some(Progress::DownloadingMap {
+        received: 214 * 1024 * 1024,
+        total: 648 * 1024 * 1024,
+    });
 }
 
 fn scene_preview(s: &mut State) {
@@ -797,6 +863,7 @@ type SceneFn = fn(&mut State);
 const SCENES: &[(&str, SceneFn)] = &[
     ("download", scene_download),
     ("preview", scene_preview),
+    ("later", scene_later),
     ("invalid", scene_invalid),
     ("empty", scene_empty),
     ("trust", scene_trust),
@@ -914,6 +981,11 @@ fn transfer_feedback(s: &State, analysis: &mut InviteAnalysis, p: &Palette, widt
             analysis.line = format!("{} · new server", server.manifest.name);
             return plain;
         }
+        Transfer::Ready(_) if let Some(step) = s.later => {
+            let (line, percent) = later_progress_line(step);
+            analysis.line = line;
+            (percent, p.success)
+        }
         Transfer::Ready(pack) => {
             analysis.line = format!("{} · ready", pack.server.manifest.name);
             (100, p.success)
@@ -939,6 +1011,26 @@ fn transfer_feedback(s: &State, analysis: &mut InviteAnalysis, p: &Palette, widt
                 .radius(2.0)
                 .fill(color),
         )
+}
+
+/// The player can already join, but closing the launcher stops this download.
+fn later_progress_line(step: Progress) -> (String, u16) {
+    let (done, total) = if let Progress::DownloadingMap { received, total } = step {
+        (received, total)
+    } else if let Progress::ExtractingMap { written, total } = step {
+        (written, total)
+    } else {
+        (0, 0)
+    };
+    let percent = u16::try_from(done.saturating_mul(100) / total.max(1)).unwrap_or_default();
+    let action = if matches!(step, Progress::ExtractingMap { .. }) {
+        "unpacking"
+    } else {
+        "downloading"
+    };
+    let line =
+        format!("Ready to join · {action} a map for later · {percent}% · keep this window open");
+    (line, percent)
 }
 
 fn active_progress_line(step: Progress) -> (String, u16) {
@@ -1372,7 +1464,7 @@ fn actions_row(s: &State, analysis: &InviteAnalysis, p: &Palette) -> El {
                 "restore-vanilla",
                 "Restore Vanilla",
                 p,
-                s.busy || s.cancel.is_some(),
+                s.busy || (s.cancel.is_some() && s.later.is_none()),
                 42.0,
             )
             .w(142.0)

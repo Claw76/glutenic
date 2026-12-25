@@ -203,11 +203,24 @@ pub(crate) fn obtain(
     cancel: &CancelToken,
     on_progress: &mut OnProgress<'_>,
 ) -> Result<VerifiedMap, MapError> {
-    let cached_path = match find_verified_in_cache_or_game(cache_root, game_dir, &entry)? {
-        Some(found) => found,
-        None => download_and_extract_map(cache_root, &entry, cancel, on_progress)?,
-    };
+    if let Some(map) = find(cache_root, game_dir, &entry)? {
+        return Ok(map);
+    }
+    let cached_path = download_and_extract_map(cache_root, &entry, cancel, on_progress)?;
     Ok(VerifiedMap { entry, cached_path })
+}
+
+/// Find a verified copy of the map without downloading one.
+pub(crate) fn find(
+    cache_root: &Path,
+    game_dir: &Path,
+    entry: &MapEntry,
+) -> Result<Option<VerifiedMap>, MapError> {
+    let found = find_verified_in_cache_or_game(cache_root, game_dir, entry)?;
+    Ok(found.map(|cached_path| VerifiedMap {
+        entry: entry.clone(),
+        cached_path,
+    }))
 }
 
 /// Download the pinned map from `GameBanana` into the persistent cache.
@@ -275,7 +288,10 @@ pub fn download_and_extract_map(
         (archive, member)
     };
     let extracted = extract_vpk(&source, member, entry, &dest, on_progress);
-    let _ = fs::remove_file(&source);
+    // A cancelled extraction starts again from the complete download.
+    if !matches!(extracted, Err(MapError::Cancelled)) {
+        let _ = fs::remove_file(&source);
+    }
     extracted?;
     prune_old_cached_versions(cache_root, entry);
     Ok(dest)
@@ -587,23 +603,6 @@ fn prune_old_cached_versions(cache_root: &Path, keep: &MapEntry) {
     }
 }
 
-/// True when every verified map is already installed byte-for-byte in `citadel/glutenic_mod/maps/`.
-pub fn are_verified_maps_installed(
-    game_dir: &Path,
-    maps: &[VerifiedMap],
-) -> Result<bool, MapError> {
-    if !game_dir.join("citadel").is_dir() {
-        return Err(MapError::NotAGameDir(game_dir.to_path_buf()));
-    }
-    for map in maps {
-        let target = installed_map_path(game_dir, &map.entry.id);
-        if !verify_file_streaming(&target, map.entry.size_bytes, &map.entry.sha256)? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
-}
-
 /// Install verified maps from the persistent cache into `<game_dir>/citadel/glutenic_mod/maps/`.
 /// Removes maps that the last server needed and this one does not.
 pub fn install_verified_maps(game_dir: &Path, maps: &[VerifiedMap]) -> Result<(), MapError> {
@@ -802,6 +801,24 @@ mod tests {
         assert!(extract_vpk(&bad_path, member, &entry, &bad_dest, &mut |_| Ok(())).is_err());
         assert!(!bad_dest.exists());
 
+        // The complete download survives a cancelled extraction, so this needs no network.
+        fs::remove_file(&cached).unwrap();
+        let archive_name = format!("{}.archive.part", encode_hex(&entry.archive_sha256));
+        let archive = cached.with_file_name(archive_name);
+        fs::copy(&zip_path, &archive).unwrap();
+        let get = |on_progress: &mut OnProgress<'_>| {
+            let cancel = CancelToken::new();
+            obtain(&cache, &game, entry.clone(), &cancel, on_progress)
+        };
+        let cancelled = get(&mut |stage| match stage {
+            MapStage::Extracting { written: 1.., .. } => Err(MapError::Cancelled),
+            MapStage::Extracting { .. } | MapStage::Downloading { .. } => Ok(()),
+        });
+        assert!(matches!(cancelled, Err(MapError::Cancelled)));
+        assert!(archive.exists() && !cached.exists());
+        assert_eq!(get(&mut |_| Ok(())).unwrap().cached_path, cached);
+        assert!(!archive.exists());
+
         // Cache hit avoids any further download or extraction.
         assert_eq!(
             find_verified_in_cache_or_game(&cache, &game, &entry).unwrap(),
@@ -813,9 +830,7 @@ mod tests {
             cached_path: cached.clone(),
         };
         let maps = std::slice::from_ref(&verified);
-        assert!(!are_verified_maps_installed(&game, maps).unwrap());
         install_verified_maps(&game, maps).unwrap();
-        assert!(are_verified_maps_installed(&game, maps).unwrap());
         let other_server = installed_map_path(&game, "dl_other");
         fs::write(&other_server, b"other").unwrap();
         install_verified_maps(&game, maps).unwrap();

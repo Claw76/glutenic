@@ -11,7 +11,7 @@ using System.Text.Json;
 /// <summary>Everything about joining that works without Windows, Steam or a tunnel.</summary>
 static class JoinTests
 {
-	private static readonly ServerInfo Online = new("[A:1:123:456]", "Test \"server\"", false);
+	private static readonly ServerInfo Online = new("[A:1:123:456]", "Test \"server\"", false, ["dl_harbor"]);
 
 	public static void Run()
 	{
@@ -108,7 +108,8 @@ static class JoinTests
 			{
 				var root = manifest.RootElement;
 				Check(root.GetProperty("connect").GetString() == Online.Address && root.GetProperty("name").GetString() == Online.Name
-					&& root.GetProperty("game_build").GetInt32() == 7 && !root.GetProperty("password_required").GetBoolean(), "manifest");
+					&& root.GetProperty("game_build").GetInt32() == 7 && !root.GetProperty("password_required").GetBoolean()
+					&& root.GetProperty("maps_in_use").EnumerateArray().Select(map => map.GetString()).SequenceEqual(["dl_harbor"]), "manifest");
 				var served = store.Respond("/recipe.json", Online).Body;
 				Check(root.GetProperty("recipe").GetProperty("sha256").GetString() == Convert.ToHexStringLower(SHA256.HashData(served))
 					&& root.GetProperty("recipe").GetProperty("size").GetInt32() == served.Length, "recipe hash");

@@ -14,7 +14,7 @@ use crate::fsutil::{cache_dir, write_atomic};
 use crate::http::{self, CancelToken, HttpError};
 use crate::invite::ServerId;
 use crate::launch::Target;
-use crate::maps::{self, MapError, MapStage, VerifiedMap, encode_hex as to_hex};
+use crate::maps::{self, MapEntry, MapError, MapStage, VerifiedMap, encode_hex as to_hex};
 use crate::modpack::sha256_bytes;
 use crate::recipe::{self, Base, ContentError, FileEntry, Recipe};
 use crate::vpk::{self, Vpk};
@@ -91,7 +91,11 @@ pub(crate) struct Pack {
     pub(crate) server: Server,
     pub(crate) game: PathBuf,
     pub(crate) bytes: Vec<u8>,
+    /// Maps that are already downloaded.
     pub(crate) maps: Vec<VerifiedMap>,
+    /// Maps that the current match does not use, still to be downloaded.
+    pub(crate) later: Vec<MapEntry>,
+    pub(crate) map_cache: PathBuf,
 }
 
 /// A server and what it said about itself.
@@ -114,6 +118,7 @@ impl Server {
                     sha256: [0; 32],
                     size: 0,
                 },
+                maps_in_use: None,
             },
         })
     }
@@ -126,9 +131,16 @@ pub(crate) struct Manifest {
     connect: String,
     pub(crate) password_required: bool,
     pub(crate) recipe: FileEntry,
+    /// The maps needed to join right now. Older servers do not say, so all of them are.
+    maps_in_use: Option<Vec<String>>,
 }
 
 impl Manifest {
+    pub(crate) fn needs_map(&self, id: &str) -> bool {
+        let in_use = self.maps_in_use.as_ref();
+        in_use.is_none_or(|maps| maps.iter().any(|map| map == id))
+    }
+
     fn parse(json: &[u8]) -> Result<Self> {
         #[derive(serde::Deserialize)]
         struct Head {
@@ -200,6 +212,7 @@ fn download(
 type Fetch<'a> = dyn Fn(&str, usize, &mut dyn FnMut(usize)) -> Result<Vec<u8>> + 'a;
 
 /// Download what is missing and build the pack. This does not touch the game folder.
+/// Maps that the current match does not use are left for `obtain_map`.
 pub(crate) fn prepare(
     server: Server,
     game: &Path,
@@ -214,9 +227,17 @@ pub(crate) fn prepare(
     };
     let (recipe, bytes) = source.pack(&server.manifest, game, progress)?;
     progress(Progress::CheckingMaps);
-    let mut maps = Vec::new();
+    let map_cache = maps::default_cache_dir();
+    let (mut maps, mut later) = (Vec::new(), Vec::new());
     for entry in recipe.maps()? {
-        maps.push(obtain_map(game, entry, cancel, progress)?);
+        if server.manifest.needs_map(&entry.id) {
+            maps.push(obtain_map(&map_cache, game, entry, cancel, progress)?);
+        } else {
+            match maps::find(&map_cache, game, &entry)? {
+                Some(map) => maps.push(map),
+                None => later.push(entry),
+            }
+        }
     }
     if cancel.is_cancelled() {
         return Err(ServerError::Cancelled);
@@ -226,21 +247,27 @@ pub(crate) fn prepare(
         game: game.to_owned(),
         bytes,
         maps,
+        later,
+        map_cache,
     })
 }
 
-fn obtain_map(
+/// Find or download a map. This does not touch the game folder.
+pub(crate) fn obtain_map(
+    cache: &Path,
     game: &Path,
-    entry: maps::MapEntry,
+    entry: MapEntry,
     cancel: &CancelToken,
     progress: &mut dyn FnMut(Progress),
 ) -> Result<VerifiedMap> {
-    let root = maps::default_cache_dir();
     let report = &mut |stage: MapStage| {
+        if cancel.is_cancelled() {
+            return Err(MapError::Cancelled);
+        }
         progress(stage.into());
         Ok(())
     };
-    Ok(maps::obtain(&root, game, entry, cancel, report)?)
+    Ok(maps::obtain(cache, game, entry, cancel, report)?)
 }
 
 /// `ServerVersion` from the game's `steam.inf`.
@@ -643,6 +670,15 @@ mod tests {
         let manifest = Manifest::parse(json.as_bytes()).unwrap();
         assert_eq!(manifest.name, "Test server");
         assert!(manifest.password_required);
+        assert!(
+            manifest.needs_map("dl_harbor"),
+            "older servers need all maps"
+        );
+        for (maps, needed) in [(r#"["dl_midtown"]"#, false), (r#"["dl_harbor"]"#, true)] {
+            let json = json.replace("\"later\"", &format!("\"maps_in_use\":{maps},\"later\""));
+            let manifest = Manifest::parse(json.as_bytes()).unwrap();
+            assert_eq!(manifest.needs_map("dl_harbor"), needed);
+        }
         let target = manifest.target(Some("pw".to_owned()));
         assert_eq!(target, Target::new("[A:1:123:456]", Some("pw".to_owned())));
         for (from, to) in [

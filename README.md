@@ -84,7 +84,7 @@ The invite stays the same after a restart, as long as `.local/configs/opentunnel
 
 ### Enable Harbor
 
-The 4v4 community map Harbor is off by default, because every player must then download about 680 MB from GameBanana before joining. To enable it, install the map on the server (`mise run stage-harbor --download` on Linux) and start the server with the environment variable `GLUTENIC_MAPS=dl_harbor`, for example `GLUTENIC_MAPS=dl_harbor mise run brawl`, or `$env:GLUTENIC_MAPS = "dl_harbor"` before `glutenic-host.exe run` on Windows.
+The 4v4 community map Harbor is off by default, because every player must then download about 680 MB from GameBanana. The launcher does this in the background while they play other maps. Only when the match is set to Harbor must they wait for it before joining. To enable it, install the map on the server (`mise run stage-harbor --download` on Linux) and start the server with the environment variable `GLUTENIC_MAPS=dl_harbor`, for example `GLUTENIC_MAPS=dl_harbor mise run brawl`, or `$env:GLUTENIC_MAPS = "dl_harbor"` before `glutenic-host.exe run` on Windows.
 
 ### Change the plugin during a match
 

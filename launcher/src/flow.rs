@@ -1,16 +1,24 @@
 //! Join and restore flows for the UI.
 
 use std::path::Path;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use thiserror::Error;
 
 use crate::gameinfo::{self, GameInfoError, RestoreOutcome};
 use crate::http::CancelToken;
 use crate::launch::{self, LaunchError, Target};
-use crate::maps::{self, MapError};
+use crate::maps::{self, MapError, VerifiedMap};
 use crate::modpack::{self, ModpackError};
-use crate::server::{self, Pack, ServerError};
+use crate::server::{self, Pack, Progress, ServerError};
 use crate::steam::{SteamError, SteamInstall};
+
+/// Held while the game folder changes, because a map can finish downloading at any time.
+static GAME_FILES: Mutex<()> = Mutex::new(());
+
+fn lock_game_files() -> MutexGuard<'static, ()> {
+    GAME_FILES.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// How the join handoff completed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +36,8 @@ pub enum JoinError {
     Server(#[from] ServerError),
     #[error("The server changed its content. Download it again.")]
     ServerChanged,
+    #[error("The match now uses a map that you do not have yet. Download it first.")]
+    MapNeeded,
     #[error("Modpack needs a fresh launch — close Deadlock, then click Launch & Join.")]
     RestartRequired,
     #[error(transparent)]
@@ -45,25 +55,62 @@ pub enum JoinError {
 /// Install the pack and its maps, and patch `gameinfo.gi`.
 fn install(pack: &Pack, target: &Target) -> Result<(), JoinError> {
     modpack::install(&pack.game, &pack.bytes)?;
-    maps::install_verified_maps(&pack.game, &pack.maps)?;
+    maps::install_verified_maps(&pack.game, &downloaded_maps(pack)?)?;
     gameinfo::patch_gameinfo(&pack.game)?;
     // Leaving a match returns to Play without another launcher handoff.
     launch::write_reconnect_cfg(&pack.game, target)?;
     Ok(())
 }
 
-/// A running game keeps the files it started with, so they must already be right.
+/// The pack's maps, with those that finished downloading since it was made.
+fn downloaded_maps(pack: &Pack) -> Result<Vec<VerifiedMap>, MapError> {
+    let mut maps = pack.maps.clone();
+    for entry in &pack.later {
+        maps.extend(maps::find(&pack.map_cache, &pack.game, entry)?);
+    }
+    Ok(maps)
+}
+
+fn is_installed(pack: &Pack) -> Result<bool, JoinError> {
+    Ok(modpack::is_installed(&pack.game, &pack.bytes)? && gameinfo::is_patched(&pack.game)?)
+}
+
+/// A running game keeps the pack it started with, so that must already be right. It opens a
+/// map only when a match uses it, so missing maps are added.
 fn check_installed(pack: &Pack) -> Result<(), JoinError> {
-    let ready = modpack::is_installed(&pack.game, &pack.bytes)?
-        && maps::are_verified_maps_installed(&pack.game, &pack.maps)?
-        && gameinfo::is_patched(&pack.game)?;
-    ready.then_some(()).ok_or(JoinError::RestartRequired)
+    if !is_installed(pack)? {
+        return Err(JoinError::RestartRequired);
+    }
+    maps::install_verified_maps(&pack.game, &downloaded_maps(pack)?)?;
+    Ok(())
+}
+
+/// Download the maps that the current match does not use. If the pack is in the game by then,
+/// they go there too. Otherwise the next join installs them.
+pub(crate) fn download_later_maps(
+    pack: &Pack,
+    cancel: &CancelToken,
+    progress: &mut dyn FnMut(Progress),
+) -> Result<(), JoinError> {
+    for entry in &pack.later {
+        server::obtain_map(&pack.map_cache, &pack.game, entry.clone(), cancel, progress)?;
+    }
+    add_later_maps(pack)
+}
+
+fn add_later_maps(pack: &Pack) -> Result<(), JoinError> {
+    let _lock = lock_game_files();
+    if is_installed(pack)? {
+        maps::install_verified_maps(&pack.game, &downloaded_maps(pack)?)?;
+    }
+    Ok(())
 }
 
 /// Check the installed files on the download thread. Only the current UI request
 /// may publish the new address after this potentially slow map verification.
 pub(crate) fn check_auto_reconnect(pack: &Pack, running: bool) -> Result<bool, JoinError> {
     if running {
+        let _lock = lock_game_files();
         check_installed(pack)?;
     }
     Ok(running)
@@ -89,6 +136,12 @@ pub(crate) fn join(pack: &Pack, password: &str) -> Result<(LaunchMode, String), 
     if manifest.recipe != pack.server.manifest.recipe {
         return Err(JoinError::ServerChanged);
     }
+    let _lock = lock_game_files();
+    let maps = downloaded_maps(pack)?;
+    let has_map = |id: &str| maps.iter().any(|map| map.entry.id == id);
+    if (pack.later.iter()).any(|map| manifest.needs_map(&map.id) && !has_map(&map.id)) {
+        return Err(JoinError::MapNeeded);
+    }
     let password = manifest.password_required.then(|| password.to_owned());
     let target = manifest.target(password);
     let mode = join_target(pack, &target, launch::is_deadlock_running())?;
@@ -109,6 +162,7 @@ fn join_target(pack: &Pack, target: &Target, running: bool) -> Result<LaunchMode
 
 /// Restore vanilla `gameinfo.gi` and remove the installed modpack.
 pub fn restore_game(game_dir: &Path) -> Result<RestoreOutcome, GameInfoError> {
+    let _lock = lock_game_files();
     gameinfo::restore_vanilla(game_dir)
 }
 
@@ -116,6 +170,7 @@ pub fn restore_game(game_dir: &Path) -> Result<RestoreOutcome, GameInfoError> {
 #[allow(clippy::unwrap_used, reason = "test assertions")]
 mod tests {
     use super::*;
+    use crate::maps::MapEntry;
     use crate::server::Server;
     use std::fs;
 
@@ -145,7 +200,50 @@ mod tests {
             game: game.to_owned(),
             bytes: bytes.to_vec(),
             maps: Vec::new(),
+            later: Vec::new(),
+            map_cache: game.join("cache"),
         }
+    }
+
+    #[test]
+    fn a_map_that_arrives_later_is_added_to_the_installed_pack() {
+        let temp = make_game();
+        let game = temp.path();
+        let map = MapEntry {
+            id: "dl_test".to_owned(),
+            version: "1".to_owned(),
+            size_bytes: 3,
+            sha256: modpack::sha256_bytes(b"map"),
+            archive_size_bytes: 1,
+            archive_sha256: [0; 32],
+            download_url: String::new(),
+        };
+        let cached = maps::cached_map_path(&game.join("cache"), &map);
+        let in_game = maps::installed_map_path(game, "dl_test");
+        let mut pack = make_pack(game, b"pack", false);
+        pack.later.push(map);
+        let target = pack.server.manifest.target(None);
+
+        install(&pack, &target).unwrap();
+        check_installed(&pack).unwrap();
+        assert!(!in_game.exists());
+        fs::create_dir_all(cached.parent().unwrap()).unwrap();
+        fs::write(&cached, b"map").unwrap();
+        add_later_maps(&pack).unwrap();
+        assert_eq!(fs::read(&in_game).unwrap(), b"map");
+
+        // A running game gets it too, for example after the launcher was closed.
+        fs::remove_file(&in_game).unwrap();
+        check_installed(&pack).unwrap();
+        assert!(in_game.exists());
+
+        restore_game(game).unwrap();
+        add_later_maps(&pack).unwrap();
+        assert!(!in_game.exists(), "Restore Vanilla stays in effect");
+        modpack::install(game, b"other").unwrap();
+        gameinfo::patch_gameinfo(game).unwrap();
+        add_later_maps(&pack).unwrap();
+        assert!(!in_game.exists(), "another server's pack is installed");
     }
 
     #[test]
