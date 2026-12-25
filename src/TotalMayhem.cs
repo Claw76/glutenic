@@ -34,7 +34,7 @@ internal sealed class TotalMayhem
 			or EModifierEvent.AbilityExecuted or EModifierEvent.AbilityTriggerActivated)
 			Guard(() =>
 			{
-				if (evt.Caster?.As<CCitadelPlayerPawn>() is { IsValid: true, IsAlive: true, TeamNum: 2 or 3 } caster)
+				if (evt.Caster?.As<CCitadelPlayerPawn>() is { IsValid: true, IsAlive: true } caster && SoloTeams.IsPlaying(caster.TeamNum))
 					ProcessCharges(caster, GetOrCreatePawn(caster));
 			});
 	}
@@ -68,7 +68,7 @@ internal sealed class TotalMayhem
 	/// <summary>False for anything but a playing hero.</summary>
 	private bool ProcessPawn(CCitadelPlayerPawn pawn)
 	{
-		if (pawn is not { IsValid: true, TeamNum: 2 or 3 })
+		if (!pawn.IsValid || !SoloTeams.IsPlaying(pawn.TeamNum))
 			return false;
 		// Death strips some modifiers. Keep surviving handles for cleanup, but
 		// wait for respawn before reconciling the active list.

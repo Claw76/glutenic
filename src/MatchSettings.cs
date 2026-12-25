@@ -52,7 +52,7 @@ public sealed record MatchSettings(
 {
 	public bool UsesDraft => Target.Rules == MatchRules.StreetBrawl;
 	public string Name => BattleRoyale != null ? "Battle Royale" : UsesDraft ? "Street Brawl" : Lootboxes != null ? "Lootboxes" : "Normal";
-	public string Title => $"{Name} {Target.TeamSize}v{Target.TeamSize}";
+	public string Title => BattleRoyale != null ? Name : $"{Name} {Target.TeamSize}v{Target.TeamSize}";
 
 	public string? StartBlockerFor(bool harborAvailable) => this switch
 	{

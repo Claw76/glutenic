@@ -613,15 +613,13 @@ public sealed partial class LobbyState
 
 		int assigned = AssignedCount, ready = ReadyCount;
 		reason = assigned == 0 ? "At least one player must join Amber or Sapphire."
-			: BattleRoyaleNeedsPlayers ? "Battle Royale needs a player on both Amber and Sapphire."
+			: BattleRoyaleNeedsPlayers ? "Battle Royale needs at least two players."
 			: ready < assigned ? $"Not all players are yet ready ({ready}/{assigned} heroes picked)."
 			: $"All {ready} player{(ready == 1 ? "" : "s")} ready!";
 		return assigned > 0 && ready == assigned && !BattleRoyaleNeedsPlayers;
 	}
 
-	// Allies cannot hurt each other.
-	private bool BattleRoyaleNeedsPlayers => Settings.BattleRoyale != null
-		&& GetAssignedMembers().DistinctBy(m => m.Team).Count() < 2;
+	private bool BattleRoyaleNeedsPlayers => Settings.BattleRoyale != null && AssignedCount < 2;
 
 	public string BuildTextSummary()
 	{

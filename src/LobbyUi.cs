@@ -137,7 +137,7 @@ public sealed class LobbyUi
 		var sidebar = UI.Vertical("sidebar").Css(SidebarStyle)
 			.Add(
 				UI.Label("title", "Custom Match").Css($"font-size: 28px; font-weight: bold; color: {Cream}"),
-				UI.Label("subtitle", $"{state.Settings.Name.ToUpperInvariant()} {state.MaxTeamSize}v{state.MaxTeamSize}")
+				UI.Label("subtitle", state.Settings.Title.ToUpperInvariant())
 					.Css("font-size: 11px; letter-spacing: 2px; color: #D9B44A; margin-top: 2px; margin-bottom: 14px"),
 				SettingRow($"Game Mode - {state.Settings.Name}", Cream),
 				SettingRow($"Map - {state.Settings.Target.MapName}", Cream));
@@ -155,7 +155,7 @@ public sealed class LobbyUi
 						CompactToggleButton("btnTargetMidtown", "Midtown 6v6", EvSelectTarget, "midtown", target == MatchTarget.Midtown && !royale, "#8BA8F8", true),
 						CompactToggleButton("btnTargetHarbor", harborLabel, EvSelectTarget, "harbor", target == MatchTarget.Harbor, harborAccent, true)),
 				UI.Horizontal("adminRoyaleRow").Css("width: 100%; margin-bottom: 6px")
-					.Add(CompactToggleButton("btnBattleRoyale", "Battle Royale 6v6", EvSelectTarget, "royale", royale, "#E8C55A", false)));
+					.Add(CompactToggleButton("btnBattleRoyale", "Battle Royale", EvSelectTarget, "royale", royale, "#E8C55A", false)));
 		}
 
 		if (state.Settings.BattleRoyale != null)
@@ -193,7 +193,7 @@ public sealed class LobbyUi
 
 		sidebar.Add(
 			SettingRow("Duplicate Heroes Enabled", "#A6E3A1"),
-			SettingRow($"Team Size - {state.MaxTeamSize} vs {state.MaxTeamSize}", Cream),
+			SettingRow(state.Settings.BattleRoyale != null ? "Teams - Everyone alone" : $"Team Size - {state.MaxTeamSize} vs {state.MaxTeamSize}", Cream),
 			SettingRow("Ready - Pick a Hero", Muted),
 			SectionBar("Unassigned"));
 

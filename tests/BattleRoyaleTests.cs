@@ -12,6 +12,7 @@ internal static class BattleRoyaleTests
 		TestLobby();
 		TestSurvivors();
 		TestCrates();
+		TestSoloTeams();
 		TestUi();
 		Console.WriteLine("Passed Battle Royale tests.");
 	}
@@ -19,7 +20,7 @@ internal static class BattleRoyaleTests
 	private static void TestSettings()
 	{
 		var royale = new MatchSettings(MatchTarget.Midtown, BattleRoyale: new());
-		Assert(royale.Title == "Battle Royale 6v6" && !royale.UsesDraft && royale.StartBlockerFor(true) == null, "Runs on Midtown");
+		Assert(royale.Title == "Battle Royale" && !royale.UsesDraft && royale.StartBlockerFor(true) == null, "Runs on Midtown");
 		Assert((royale with { Lootboxes = new() }).StartBlockerFor(true)!.Contains("Lootboxes"), "Refuse Lootboxes");
 		foreach (var target in new[] { MatchTarget.Brawl, MatchTarget.Harbor })
 			Assert((royale with { Target = target }).StartBlockerFor(true)!.Contains("Midtown"), $"Refuse {target.MapName} {target.Rules}");
@@ -43,9 +44,8 @@ internal static class BattleRoyaleTests
 			lobby.TrySelectHero(slot, Heroes.Haze, out _);
 		}
 		lobby.TryJoinTeam(0, LobbyTeam.Amber, -1, out _);
+		Assert(!lobby.CanStartMatch(out string alone) && alone.Contains("two players"), "One player cannot fight");
 		lobby.TryJoinTeam(1, LobbyTeam.Amber, -1, out _);
-		Assert(!lobby.CanStartMatch(out string oneSided) && oneSided.Contains("both"), "Allies alone cannot fight");
-		lobby.TryJoinTeam(1, LobbyTeam.Sapphire, -1, out _);
 		Assert(lobby.CanStartMatch(out string ready), ready);
 
 		LootboxCatalog.Use([]);
@@ -99,6 +99,20 @@ internal static class BattleRoyaleTests
 			&& full.Contains("full"), "Refuse a full inventory");
 		Assert(!BattleRoyalePolicy.TryPickItem(Heroes.Haze, [.. haze.Select(i => i.Name)], 500, new Random(1), out _, out string none)
 			&& none.Contains("No eligible"), "Refuse when every item is owned");
+	}
+
+	private static void TestSoloTeams()
+	{
+		int players = MatchTarget.Midtown.TeamSize * 2;
+		var teams = Enumerable.Range(0, players).Select(SoloTeams.For).ToList();
+		Assert(teams.Distinct().Count() == players && teams.All(t => t > 4), "Everyone in a full lobby has a team of their own");
+		Assert(teams.All(SoloTeams.IsPlaying) && SoloTeams.IsPlaying(2) && SoloTeams.IsPlaying(3)
+			&& new[] { 0, 1, 4, players + SoloTeams.First }.All(t => !SoloTeams.IsPlaying(t)), "Playing teams");
+		Assert(BattleRoyalePolicy.IsObjective("npc_boss_tier3") && !BattleRoyalePolicy.IsObjective("npc_trooper_neutral")
+			&& !BattleRoyalePolicy.IsObjective("player") && !BattleRoyalePolicy.IsObjective(null), "Neutral camps stay");
+		var state = new BattleRoyaleState();
+		state.Start([new(7, SoloTeams.For(0), "A")]);
+		Assert(state.Find(7)?.Team == SoloTeams.First && state.Find(8) == null, "Finds a player");
 	}
 
 	private static void TestUi()

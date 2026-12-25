@@ -166,7 +166,7 @@ internal static class HotReloadTests
 
 		const ulong ana = 1000, bot = 0x8000000000000001UL;
 		var running = new BattleRoyaleState();
-		running.Start([new(ana, 2, "Ana"), new(1001, 3, "Ben"), new(bot, 3, "Bot")]);
+		running.Start([new(ana, 5, "Ana"), new(1001, 6, "Ben"), new(bot, 7, "Bot")]);
 		running.Observe(new HashSet<ulong> { ana, bot });
 		var session = new SavedSession { Match = { BattleRoyale = new()
 		{

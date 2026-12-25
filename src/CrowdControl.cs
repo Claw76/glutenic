@@ -75,7 +75,7 @@ internal sealed class CrowdControl
 
 	internal void Sample(int slot, CCitadelPlayerPawn pawn, float now)
 	{
-		if (!pawn.IsAlive || pawn.TeamNum is not (2 or 3) || pawn.ModifierProp is not { } prop)
+		if (!pawn.IsAlive || !SoloTeams.IsPlaying(pawn.TeamNum) || pawn.ModifierProp is not { } prop)
 		{
 			Forget(slot);
 			return;

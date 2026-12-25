@@ -8,13 +8,16 @@ internal sealed class BattleRoyaleRuntime
 	private const string Tag = "[BattleRoyale]";
 	private const float StartGraceSeconds = 5;
 	private const float CrateCheckSeconds = 0.25f;
+	private const float ObjectiveCheckSeconds = 1;
 	private const float NoRespawnSeconds = 86400;
 
 	private readonly LobbyState _lobby;
 	private readonly BattleRoyaleState _state = new();
 	private readonly HashSet<uint> _intactCrates = [];
 	private float _nextCrateCheck;
-	private readonly float _startDeadline = GlobalVars.CurTime + StartGraceSeconds;
+	private float _nextObjectiveCheck;
+	private float _startDeadline = GlobalVars.CurTime + StartGraceSeconds;
+	private bool _respawned;
 	private bool _outcomeApplied;
 	private bool _reportedError;
 
@@ -43,8 +46,11 @@ internal sealed class BattleRoyaleRuntime
 			return;
 		try
 		{
+			RemoveObjectives();
 			if (!_state.Started && !TryStart())
 				return;
+			if (!_outcomeApplied)
+				ApplyTeams();
 			CheckCrates();
 			CheckSurvivors();
 		}
@@ -55,6 +61,31 @@ internal sealed class BattleRoyaleRuntime
 				Console.WriteLine($"{Tag} Error: {ex.GetType().Name}: {ex.Message}");
 			_reportedError = true;
 		}
+	}
+
+	public void OnModifierEvent(ModifierEvent evt) => SoloTeams.IgnoreShooter(evt);
+
+	private void ApplyTeams()
+	{
+		foreach (var controller in Players.GetAll())
+			if (_state.Find(BattleRoyalePolicy.PlayerKey(controller.PlayerSteamId, controller.Slot)) is { } entrant)
+				SoloTeams.Apply(controller, entrant.Team);
+	}
+
+	/// <summary>
+	/// Everything that fights for a side: it would attack everyone, and a destroyed Patron would end the match.
+	/// Some appear later, so this repeats.
+	/// </summary>
+	private void RemoveObjectives()
+	{
+		if (GlobalVars.CurTime < _nextObjectiveCheck)
+			return;
+		_nextObjectiveCheck = GlobalVars.CurTime + ObjectiveCheckSeconds;
+		var removed = Entities.All.Where(e => e.IsValid && BattleRoyalePolicy.IsObjective(e.DesignerName)).ToList();
+		foreach (var entity in removed)
+			entity.Remove();
+		if (removed.Count > 0)
+			Console.WriteLine($"{Tag} Removed " + string.Join(", ", removed.GroupBy(e => e.DesignerName).Select(g => $"{g.Count()} {g.Key}")));
 	}
 
 	private void CheckSurvivors()
@@ -87,12 +118,31 @@ internal sealed class BattleRoyaleRuntime
 			&& Players.FromSlot(m.Slot)?.GetHeroPawn() is { IsValid: true, IsAlive: true });
 		if (!allAlive && GlobalVars.CurTime < _startDeadline)
 			return false;
-		if (!_state.Start(members.Select(m => new BattleRoyaleEntrant(
-			BattleRoyalePolicy.PlayerKey(m.SteamId, m.Slot), (int)m.Team, m.Name))))
+		if (!_respawned)
+		{
+			RespawnAll(members);
 			return false;
+		}
+		if (!_state.Start(members.Select((m, i) => new BattleRoyaleEntrant(
+			BattleRoyalePolicy.PlayerKey(m.SteamId, m.Slot), SoloTeams.For(i), m.Name))))
+			return false;
+		SoloTeams.OpenShops();
 		Console.WriteLine($"{Tag} Started with {_state.Entrants.Count} players, all alive={allAlive}");
 		Chat.PrintToChatAll($"{Tag} {BattleRoyalePolicy.Rules}");
 		return true;
+	}
+
+	/// <summary>
+	/// A hero that the lobby created cannot be hit by melee attacks and does not notice shops until it
+	/// respawns once. Nobody respawns later in this mode. This needs the lobby side, so it comes before the teams.
+	/// </summary>
+	private void RespawnAll(IEnumerable<LobbyMember> members)
+	{
+		_respawned = true;
+		_startDeadline = GlobalVars.CurTime + StartGraceSeconds;
+		foreach (var member in members)
+			if (Players.IsConnected(member.Slot) && Players.FromSlot(member.Slot)?.GetHeroPawn() is { IsValid: true } pawn)
+				pawn.ForceRespawn();
 	}
 
 	private static void KeepDead(CCitadelPlayerPawn? pawn)
@@ -104,14 +154,20 @@ internal sealed class BattleRoyaleRuntime
 			pawn.Kill(respawnImmediately: false);
 	}
 
+	/// <summary>
+	/// The end screen only knows the two sides. The winner takes one and everyone else the other.
+	/// </summary>
 	private void ApplyOutcome()
 	{
 		_outcomeApplied = true;
 		if (_state.Winner is { } winner)
 		{
 			Chat.PrintToChatAll($"{Tag} {winner.Name} is the last survivor and wins!");
-			Console.WriteLine($"{Tag} Winner {winner.Name}, team {winner.Team}");
-			GameRules.WinningTeam = winner.Team;
+			Console.WriteLine($"{Tag} Winner {winner.Name}");
+			foreach (var controller in Players.GetAll())
+				if (_state.Find(BattleRoyalePolicy.PlayerKey(controller.PlayerSteamId, controller.Slot)) is { } entrant)
+					SoloTeams.Apply(controller, (int)(entrant.Key == winner.Key ? LobbyTeam.Amber : LobbyTeam.Sapphire));
+			GameRules.WinningTeam = (int)LobbyTeam.Amber;
 			return;
 		}
 		Chat.PrintToChatAll($"{Tag} Nobody survived. The match is a draw.");

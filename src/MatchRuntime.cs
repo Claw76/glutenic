@@ -106,7 +106,11 @@ internal sealed class MatchRuntime : IDisposable
 		_lootboxes?.OnGameStateChanged(newState);
 	}
 
-	public void OnModifierEvent(ModifierEvent evt) => _mayhem?.OnModifierEvent(evt);
+	public void OnModifierEvent(ModifierEvent evt)
+	{
+		_mayhem?.OnModifierEvent(evt);
+		_battleRoyale?.OnModifierEvent(evt);
+	}
 
 	public void OnPawnHeroInitialized(CCitadelPlayerPawn pawn) => _mayhem?.OnPawnHeroInitialized(pawn);
 
@@ -163,8 +167,12 @@ internal sealed class MatchRuntime : IDisposable
 		if (desired == null)
 			return;
 		_mayhemSettings = desired;
-		_mayhem = new TotalMayhem(pawn => _lobby.ResolveMayhem((LobbyTeam)pawn.TeamNum,
-			pawn.Controller is { } controller ? _lobby.GetMember(controller.Slot) : null));
+		_mayhem = new TotalMayhem(pawn =>
+		{
+			var member = pawn.Controller is { } controller ? _lobby.GetMember(controller.Slot) : null;
+			// Someone who fights alone still has the settings of their lobby side.
+			return _lobby.ResolveMayhem(pawn.TeamNum < SoloTeams.First ? (LobbyTeam)pawn.TeamNum : member?.Team ?? default, member);
+		});
 		_mayhem.Tick();
 		Console.WriteLine($"[Mayhem] Active: {MayhemPolicy.DescribeSummary(desired)}");
 	}

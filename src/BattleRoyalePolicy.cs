@@ -1,5 +1,6 @@
 using DeadworksManaged.Api;
 
+/// <param name="Team">The combat team, which nobody else is on.</param>
 public sealed record BattleRoyaleEntrant(ulong Key, int Team, string Name, bool Eliminated = false);
 
 /// <summary>Decides who is still in the match. Nobody returns after an elimination, even if the engine respawns them.</summary>
@@ -23,7 +24,9 @@ public sealed class BattleRoyaleState
 		return Started;
 	}
 
-	public bool IsEliminated(ulong key) => _entrants.Any(e => e.Key == key && e.Eliminated);
+	public BattleRoyaleEntrant? Find(ulong key) => _entrants.Find(e => e.Key == key);
+
+	public bool IsEliminated(ulong key) => Find(key)?.Eliminated == true;
 
 	/// <summary>Eliminates everyone who is missing from <paramref name="present"/>, and returns them.</summary>
 	public IReadOnlyList<BattleRoyaleEntrant> Observe(IReadOnlySet<ulong> present)
@@ -40,10 +43,20 @@ public sealed class BattleRoyaleState
 
 internal static class BattleRoyalePolicy
 {
-	public const string Rules = "Tough Crates give a random item. The last survivor wins. There is no shrinking circle.";
+	public const string Rules =
+		"Everyone fights alone and the last survivor wins. Tough Crates give a random item. "
+		+ "There are no troopers or objectives, and there is no shrinking circle.";
 
 	public static ulong PlayerKey(ulong steamId, int slot) =>
 		steamId != 0 ? steamId : 0x8000000000000000UL | (uint)slot;
+
+	private static readonly HashSet<string> Objectives = new(StringComparer.OrdinalIgnoreCase)
+	{
+		"npc_trooper", "npc_trooper_boss", "npc_boss_tier1", "npc_boss_tier2", "npc_boss_tier3", "npc_boss_tier3core",
+		"npc_barrack_boss", "npc_base_defense_sentry", "npc_midboss",
+	};
+
+	public static bool IsObjective(string? designerName) => designerName != null && Objectives.Contains(designerName);
 
 	/// <summary>Seasonal versions have a suffix.</summary>
 	public static bool IsToughCrate(string? subclass) =>

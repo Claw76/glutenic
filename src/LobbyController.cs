@@ -595,7 +595,8 @@ public sealed class LobbyController
 	private void SyncTrooperSpawning()
 	{
 		_firstWave.SetImmediate(MatchEngine.CurrentRules == MatchRules.Normal);
-		EngineSettings.SetTrooperSpawning(LobbyLifecycle.ShouldEnableTrooperSpawning(_state.Phase));
+		EngineSettings.SetTrooperSpawning(LobbyLifecycle.ShouldEnableTrooperSpawning(_state.Phase)
+			&& _state.Settings.BattleRoyale == null);
 	}
 
 	private void SyncMemberTeam(CCitadelPlayerController controller)
