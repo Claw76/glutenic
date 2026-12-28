@@ -34,6 +34,8 @@ minisign-verify = "0.3.2"
 rune = { git = "https://github.com/anomalyco/rune", rev = "5de132dcdcbfde5220b676dc88312c1f6c92bc75", default-features = false, features = [
     "cpu-boot",
     "embedded-fonts",
+    # Decodes the window icon. Windows reads it from the executable instead.
+    "png",
     "x11",
 ] }
 

@@ -116,6 +116,10 @@ run = "cd launcher && cargo fmt --all -- --check && cargo clippy --all-targets -
 description = "Build the Linux release launcher"
 run = "cd launcher && cargo build --release"
 
+[tasks.icons]
+description = "Render the launcher's icons from assets/*.svg (needs ImageMagick)"
+run = "python3 -B scripts/build_icons.py"
+
 [tasks.lint-py]
 description = "Lint Python scripts and tests"
 run = "uvx ruff@0.17.8 check scripts tests"

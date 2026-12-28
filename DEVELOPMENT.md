@@ -31,6 +31,7 @@ mise run stop
 mise run release              # Linux launcher
 mise run launcher-windows     # Windows launcher (not tested on Windows yet)
 mise run launcher-test        # rustfmt + clippy + cargo test
+mise run icons                # render the icons from assets/*.svg (needs ImageMagick)
 ```
 
 See the [launcher README](launcher/README.md).

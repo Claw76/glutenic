@@ -1,6 +1,4 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
-
-# Glutenic
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg"><img src="assets/logo-light.svg" width="440" alt="Glutenic"></picture></h1>
 
 Custom Deadlock matches: Normal Match but Lootboxes, Street Brawl: Enhanced vs Corrupted, Total Mayhem, Battle Royale, Free For All and more. The server is a [Deadworks](https://deadworks.net) plugin. Players join with the Glutenic Launcher and a `GLTN-` invite.
 
