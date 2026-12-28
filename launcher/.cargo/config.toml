@@ -1,0 +1,4 @@
+# Build Microsoft's C++ runtime into the launcher. Otherwise it does not start on a PC without
+# VCRUNTIME140.dll.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
