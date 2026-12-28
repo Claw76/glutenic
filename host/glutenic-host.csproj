@@ -5,6 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>Glutenic.Host</RootNamespace>
+    <!-- For the generated Windows call that makes hard links. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <!-- A release for Windows is one file that does not need .NET installed. -->
   <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'win-x64'">

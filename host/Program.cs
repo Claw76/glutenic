@@ -11,8 +11,11 @@ const string PluginsName = "glutenic-plugins.json";
 const string Usage = """
 	Prepare and start a Glutenic server.
 
+	  glutenic-host setup --server <folder> --game <Deadlock folder in Steam>
+	      Add the game to a folder with Deadworks. Your own game stays unchanged. The large files
+	      become links that need no space. Run it again after each Deadlock update.
 	  glutenic-host setup --server <folder>
-	      Change gameinfo.gi in a server folder, a copy of the game with Deadworks.
+	      Only change gameinfo.gi in a server folder that is a full copy of the game.
 	  glutenic-host run --server <folder> [-- <deadworks.exe arguments>]
 	      Build the server's item data, then start Deadworks from a server folder.
 	  glutenic-host build --game <game/citadel> --plugins <folder> --sdk <folder> --out <folder>
@@ -55,9 +58,9 @@ static (Dictionary<string, string> Options, string[] Arguments) Parse(string[] a
 	var options = new Dictionary<string, string>();
 	int next = 0;
 	for (; next + 1 < args.Length && args[next].StartsWith("--") && args[next] != "--"; next += 2)
-		if (!names.Contains(args[next][2..]) || !options.TryAdd(args[next][2..], args[next + 1]))
+		if (!names.Any(name => name.TrimEnd('?') == args[next][2..]) || !options.TryAdd(args[next][2..], args[next + 1]))
 			throw new ContentException($"Unexpected option {args[next]}\n\n{Usage}");
-	if (names.FirstOrDefault(name => !options.ContainsKey(name)) is { } missing)
+	if (names.FirstOrDefault(name => !name.EndsWith('?') && !options.ContainsKey(name)) is { } missing)
 		throw new ContentException($"Missing option --{missing}\n\n{Usage}");
 	return (options, args[next..]);
 }
@@ -73,7 +76,7 @@ static int Build(string[] args)
 
 static int Setup(string[] args)
 {
-	var (options, rest) = Parse(args, "server");
+	var (options, rest) = Parse(args, "server", "game?");
 	if (rest.Length > 0)
 		throw new ContentException($"Unexpected argument {rest[0]}\n\n{Usage}");
 
@@ -81,10 +84,13 @@ static int Setup(string[] args)
 	string path = Path.Combine(server, "game", "citadel", "gameinfo.gi");
 	// First, so that nobody is told to unpack Deadworks into their own game.
 	RefuseSteamLibrary(server, path);
-	if (!File.Exists(path))
-		throw new ContentException($"{server} has no game/citadel/gameinfo.gi. Copy your Deadlock folder and name the copy");
+	bool link = options.TryGetValue("game", out string? game);
+	if (!link && !File.Exists(path))
+		throw new ContentException($"{server} has no game/citadel/gameinfo.gi. Add --game and your Deadlock folder in Steam");
 	if (!File.Exists(Path.Combine(server, "game", "bin", "win64", "deadworks.exe")))
 		throw new ContentException($"{server} has no game/bin/win64/deadworks.exe. Unpack Deadworks into it first");
+	if (link)
+		GameFolder.Link(ResolveLinks(game!), ResolveLinks(server), GameFolder.Download);
 
 	byte[] original = File.ReadAllBytes(path);
 	if (GameInfo.Patch(original) is { } patched)
@@ -116,7 +122,7 @@ static void RefuseSteamLibrary(params string[] paths)
 		if (parts.Zip(parts.Skip(1)).Any(pair => pair.First.Equals("steamapps", StringComparison.OrdinalIgnoreCase)
 			&& pair.Second.Equals("common", StringComparison.OrdinalIgnoreCase)))
 			throw new ContentException($"{real} is in a Steam library. That is your own game, which must stay unchanged. "
-				+ "Copy the Deadlock folder out of the library first, then run setup on the copy");
+				+ "Use a separate server folder, and name your game with --game");
 	}
 }
 
@@ -153,6 +159,7 @@ static int Run(string[] args)
 	string deadworks = Path.Combine(binaries, "deadworks.exe");
 	if (!File.Exists(deadworks))
 		throw new ContentException($"{server} has no game/bin/win64/deadworks.exe");
+	GameFolder.Check(server);
 	// Without these changes the game would silently start with Valve's data, or nobody could join.
 	var missing = GameInfo.Missing(File.ReadAllText(Path.Combine(citadel, "gameinfo.gi")));
 	if (missing.Count > 0)

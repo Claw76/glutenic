@@ -59,6 +59,8 @@ static class SetupTests
 		RefusesOtherLayouts();
 		RefusesOtherFolders();
 		RefusesSteamLibraries();
+		LinksTheGame();
+		RefusesToLink();
 		SameBytesAsPython();
 		RunOnlyChecks();
 		Usage();
@@ -235,7 +237,7 @@ static class SetupTests
 		void Refused(string server, string what)
 		{
 			var (code, output) = Host("setup", "--server", server);
-			Check(code == 1 && output.Contains("is in a Steam library") && output.Contains("Copy the Deadlock folder"),
+			Check(code == 1 && output.Contains("is in a Steam library") && output.Contains("separate server folder"),
 				$"{what} gave {code}: {output}");
 			Check(Holds(path, Stock) && Siblings(path).SequenceEqual(["gameinfo.gi"]), $"{what} changed the game");
 		}
@@ -264,6 +266,144 @@ static class SetupTests
 		File.CreateSymbolicLink(own, path);
 		Refused(copy, "linked gameinfo.gi");
 	});
+
+	private static byte[] Offline(string file) => throw new System.Net.Http.HttpRequestException("offline");
+
+	/// <summary>An invented game in a Steam library, with mods, and a server folder with Deadworks.</summary>
+	private static (string Game, string Server) GameAndServer(string folder, string gameinfo)
+	{
+		string game = Path.Combine(folder, "steamapps", "common", "Deadlock"), server = Path.Combine(folder, "server");
+		foreach (var (path, text) in new Dictionary<string, string>
+		{
+			["game/citadel/gameinfo.gi"] = gameinfo,
+			["game/citadel/steam.inf"] = "ClientVersion=7\r\nServerVersion=7\r\n",
+			["game/citadel/pak01_dir.vpk"] = "pack",
+			["game/citadel/maps/dl_midtown.vpk"] = "map",
+			["game/citadel/cfg/citadel_server.cfg"] = "stock",
+			["game/bin/win64/engine2.dll"] = "engine",
+			["game/bin/win64/shared.dll"] = "from the game",
+			// None of these belong on a server.
+			["game/citadel/cfg/autoexec.cfg"] = "personal",
+			["game/citadel/cfg/glutenic_reconnect.cfg"] = "secret",
+			["game/citadel/cfg/user_keys_0_slot0.vcfg_lastclouded"] = "personal",
+			["game/citadel/addons/pak01_dir.vpk"] = "mod",
+			["game/citadel/glutenic_mod/pak01_dir.vpk"] = "mod",
+			["game/bin/win64/deadlock_crash.mdmp"] = "crash",
+		})
+			Write(game, path, text);
+		Write(server, "game/bin/win64/deadworks.exe", "");
+		Write(server, "game/bin/win64/shared.dll", "from Deadworks");
+		return (game, server);
+	}
+
+	private static void Write(string folder, string path, string text)
+	{
+		path = Path.Combine(folder, path);
+		Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+		File.WriteAllText(path, text);
+	}
+
+	/// <summary>Every file with its content and time.</summary>
+	private static string Snapshot(string folder) => string.Join("\n", Directory.GetFiles(folder, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
+		.Select(path => $"{Path.GetRelativePath(folder, path)} {File.GetLastWriteTimeUtc(path).Ticks} {Convert.ToHexString(File.ReadAllBytes(path))}"));
+
+	private static void LinksTheGame() => InTemporaryFolder(folder =>
+	{
+		string mods = Stock.Replace("\t\t\tGame\t\t\t\tcore", "\t\t\tGame\t\t\t\tcitadel/addons\r\n\t\t\tGame\t\t\t\tcore");
+		var (game, server) = GameAndServer(folder, mods);
+		string before = Snapshot(game);
+		byte[] Public(string file) => Encoding.UTF8.GetBytes(file == "gameinfo.gi" ? Stock : "ServerVersion=7\n");
+		string Read(string path) => File.ReadAllText(Path.Combine(server, path));
+
+		GameFolder.Link(game, server, Public);
+		Check(Snapshot(game) == before, "setup changed the player's game");
+		Check(Holds(Path.Combine(server, "game/citadel/gameinfo.gi"), Ready), "the server gets Valve's gameinfo.gi with our changes");
+		var files = Directory.GetFiles(server, "*", SearchOption.AllDirectories).Select(path => Path.GetRelativePath(server, path)).Order(StringComparer.Ordinal);
+		Check(files.SequenceEqual(new[] { "game/bin/win64/deadworks.exe", "game/bin/win64/engine2.dll", "game/bin/win64/shared.dll",
+			"game/citadel/cfg/citadel_server.cfg", "game/citadel/gameinfo.gi", "game/citadel/maps/dl_midtown.vpk", "game/citadel/pak01_dir.vpk",
+			"game/citadel/steam.inf", "glutenic-game.json" }.Order(StringComparer.Ordinal)), $"server files: {string.Join(' ', files)}");
+		Check(Read("game/bin/win64/shared.dll") == "from Deadworks", "Deadworks' files win");
+		GameFolder.Check(server);
+
+		// Only the .vpk files share their data with the game.
+		foreach (var (path, linked) in new[] { ("game/citadel/pak01_dir.vpk", true), ("game/bin/win64/engine2.dll", false), ("game/citadel/cfg/citadel_server.cfg", false) })
+			Check(Inode(Path.Combine(game, path)) == Inode(Path.Combine(server, path)) == linked, $"{path} linked: {!linked}");
+
+		// The server may write to its own files.
+		Write(server, "game/citadel/cfg/citadel_server.cfg", "changed on the server");
+		Write(server, "game/citadel/gameinfo.gi", "changed on the server");
+		Check(Snapshot(game) == before, "the server's own files are separate");
+		Outdated("a changed file");
+		GameFolder.Link(game, server, Public);
+		Check(Snapshot(game) == before && Read("game/citadel/cfg/citadel_server.cfg") == "stock", "repair");
+
+		// A Steam update that replaces, adds and removes files.
+		File.Delete(Path.Combine(game, "game/citadel/pak01_dir.vpk"));
+		Write(game, "game/citadel/pak01_dir.vpk", "new pack");
+		Outdated("a new pack");
+		Write(game, "game/citadel/pak01_001.vpk", "more");
+		File.Delete(Path.Combine(game, "game/citadel/maps/dl_midtown.vpk"));
+		Write(server, "game/citadel/maps/own.vpk", "own map");
+		before = Snapshot(game);
+		GameFolder.Link(game, server, Public);
+		GameFolder.Check(server);
+		Check(Snapshot(game) == before, "the update changed the player's game");
+		Check(Read("game/citadel/pak01_dir.vpk") == "new pack" && Read("game/citadel/pak01_001.vpk") == "more"
+			&& !File.Exists(Path.Combine(server, "game/citadel/maps/dl_midtown.vpk")) && Read("game/citadel/maps/own.vpk") == "own map", "update");
+
+		void Outdated(string what)
+		{
+			var (code, output) = Host("run", "--server", server);
+			Check(code == 1 && output.Contains("Steam changed Deadlock") && output.Contains("--game"), $"{what} gave {code}: {output}");
+		}
+	});
+
+	private static string Inode(string path) => Start("stat", "-c", "%d:%i", path).Output;
+
+	private static void RefusesToLink()
+	{
+		void Fails(string what, string message, string gameinfo, Action<string, string> change, Func<string, byte[]> download) => InTemporaryFolder(folder =>
+		{
+			var (game, server) = GameAndServer(folder, gameinfo);
+			change(game, server);
+			string before = Snapshot(folder);
+			try
+			{
+				GameFolder.Link(game, server, download);
+			}
+			catch (Glutenic.Content.ContentException ex) when (ex.Message.Contains(message))
+			{
+				Check(Snapshot(folder) == before, $"{what}: changed files");
+				return;
+			}
+			throw new Exception($"Setup: {what} was not refused");
+		});
+
+		// Without internet, an installed file without mods is good enough.
+		InTemporaryFolder(folder =>
+		{
+			var (game, server) = GameAndServer(folder, Stock);
+			GameFolder.Link(game, server, Offline);
+			Check(Holds(Path.Combine(server, "game/citadel/gameinfo.gi"), Ready), "offline");
+		});
+		Fails("mods offline", "offline", "// Deadlock Mod Manager\r\n" + Stock, (_, _) => { }, Offline);
+		Fails("mods and another version", "another game version", "// Deadlock Mod Manager\r\n" + Stock, (_, _) => { }, _ => "ServerVersion=8"u8.ToArray());
+		Fails("full copy", "already contains a copy", Stock, (_, server) => Write(server, "game/citadel/pak01_dir.vpk", "copy"), Offline);
+		Fails("not the game", "is not a Deadlock folder", Stock, (game, _) => File.Delete(Path.Combine(game, "game/citadel/pak01_dir.vpk")), Offline);
+		Fails("linked folder", "leads to another folder", Stock,
+			(game, server) => Directory.CreateSymbolicLink(Path.Combine(server, "game", "citadel"), Path.Combine(game, "game", "citadel")), Offline);
+
+		InTemporaryFolder(folder =>
+		{
+			var (game, server) = GameAndServer(folder, Stock);
+			string before = Snapshot(game);
+			var (code, output) = Host("setup", "--server", game, "--game", game);
+			Check(code == 1 && output.Contains("is in a Steam library") && Snapshot(game) == before, $"the game as server gave {code}: {output}");
+			File.Delete(Path.Combine(server, "game/bin/win64/deadworks.exe"));
+			(code, output) = Host("setup", "--server", server, "--game", game);
+			Check(code == 1 && output.Contains("Unpack Deadworks") && Snapshot(game) == before, $"no Deadworks gave {code}: {output}");
+		});
+	}
 
 	private static void SameBytesAsPython() => InTemporaryFolder(folder =>
 	{

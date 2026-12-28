@@ -20,26 +20,26 @@ Compatibility pins live in [compat.json](compat.json): Deadlock build 6965, the 
 
 ## Host on Windows
 
-You need a separate copy of Deadlock for the server, so that your own game stays unchanged.
+The server runs from its own folder next to your game. Setup links the large game files instead of
+copying them, so the folder needs about 1.5 GB. Your own Deadlock is only read, never changed.
 
-1. Copy your `Deadlock` folder from Steam, about 40 GB, to a place outside your Steam library.
-   Below, "the server folder" is the copy. It contains the `game` folder.
+1. Create a folder for the server on the same drive as Deadlock, but outside your Steam library,
+   for example `C:\GlutenicServer`. The drive must use NTFS, which is normal on Windows.
 2. Unpack [Deadworks v0.6.10](https://github.com/Deadworks-net/deadworks/releases/tag/v0.6.10)
    into it. Use exactly this version.
 3. Unpack `glutenic-server-windows-x86_64.zip` into it.
 4. Install the [.NET 10 Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0).
    Deadworks needs it and does not include it.
-5. Open a terminal in the server folder and set it up:
+5. Open a terminal in the server folder and set it up with the path of your game. To find it, use
+   **Manage > Browse local files** in Steam.
 
    ```
-   .\glutenic-host.exe setup --server .
+   .\glutenic-host.exe setup --server . --game "C:\Program Files (x86)\Steam\steamapps\common\Deadlock"
    ```
 
-   This changes `game\citadel\gameinfo.gi` and keeps the original as
-   `gameinfo.gi.glutenic-backup`. If it says that the file is already changed, a mod manager
-   probably did that. In Steam, use **Verify integrity of game files** on your own game, which can
-   turn your mods off. Then copy its `game\citadel\gameinfo.gi` into the server folder and run
-   setup again.
+   Mods and personal settings stay out of the server, which gets its own `gameinfo.gi`. If mods
+   changed yours, setup downloads the original. Do not edit `.vpk` files in the server folder,
+   because they are the same files as in your game.
 
 6. Start the server:
 
@@ -58,7 +58,8 @@ Players connect through Steam's network and OpenTunnel, so you do not open a por
   `game\bin\win64\configs\permissions`.
 - **Password:** add `+sv_password <password>`. The launcher asks players for it.
 - **Keep** `game\bin\win64\configs\opentunnel`. It holds the keys of your invite.
-- **After a game update,** wait for a Glutenic release for that build.
+- **After a game update,** wait for a Glutenic release for that build. Stop the server and run setup
+  again. Until then the server does not start.
 - If you change Glutenic, you must offer players your source code. See [NOTICE.md](NOTICE.md).
 
 ## Host on Linux
@@ -68,7 +69,7 @@ Our host runs Deadworks under Wine in rootless Podman. Install mise, Podman, Pyt
 ```sh
 mise trust
 mise install
-mise run game                 # stage ~40 GB from the local Steam library (once per game update)
+mise run game                 # link the Deadlock from your Steam library (after each game update)
 mise run opentunnel           # build opentunnel.exe (once)
 mise run check                # C#, Rust, Python, client script and repo gates
 mise run brawl                # build + check + deploy + start Street Brawl with team variants
@@ -76,7 +77,7 @@ mise run status               # health check
 mise run join                 # print the invite
 ```
 
-`mise run game` checks Steam depot IDs against GameTracking, skips unlisted files, restores the stock `gameinfo.gi` in the copy, and mounts the game read-only. Set `DEADLOCK_DIR` to the Steam `Deadlock` directory for another library. Treat `.local/` as generated/runtime state; it is ignored by git and preserved across rebuilds.
+`mise run game` copies nothing. It links the files that Steam lists for the installed build into `.local/game`, so mods and personal settings stay out, and writes a separate, original `gameinfo.gi`. The server mounts your Steam folder read-only and cannot change it. To allow this without relabeling your game, its container runs without an SELinux label. Stop the server before Steam updates Deadlock. After an update it refuses to start until you run `mise run game` again. Set `DEADLOCK_DIR` to the Steam `Deadlock` directory for another library. Treat `.local/` as generated/runtime state; it is ignored by git and preserved across rebuilds.
 
 Players connect over Steam's relay network, so no port needs forwarding. Run `mise run stop` before restarting. `mise run deploy` is refused unless the server is stopped, or has 0 humans, 0 bots and is hibernating.
 

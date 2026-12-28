@@ -12,6 +12,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from compat import ROOT, load_compat
+from game import check as steam_folder
 from stage_gameinfo import stage_gameinfo
 
 LOCAL = ROOT / ".local"
@@ -109,12 +110,10 @@ def run_probe(
             LOCAL / "game/game/citadel/gameinfo.gi", citadel / "gameinfo.gi", sdr=online or sdr
         )
 
-        # Give Podman a private copy-on-write tree to label. Never relabel the
-        # live installation, or silently fall back to copying tens of gigabytes.
-        subprocess.run(
-            ["cp", "-a", "--reflink=always", LOCAL / "game", temp / "steam/game"],
-            check=True,
-        )
+        # Only links and gameinfo.gi. The files stay in the Steam folder, which is mounted
+        # read-only below. Never relabel that folder with :Z or :z.
+        steam = steam_folder()
+        subprocess.run(["cp", "-a", LOCAL / "game", temp / "steam/game"], check=True)
         command = [
             "podman",
             "run",
@@ -123,6 +122,10 @@ def run_probe(
             name,
             *(() if online else ("--network=none",)),
             "--pull=never",
+            "--security-opt",
+            "label=disable",
+            "-v",
+            f"{steam}:{steam}:ro",
             "--userns=keep-id:uid=1000,gid=1000",
             "--user",
             "1000:1000",
