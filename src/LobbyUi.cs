@@ -145,23 +145,28 @@ public sealed class LobbyUi
 		if (viewerIsAdmin)
 		{
 			var target = state.Settings.Target;
-			bool royale = state.Settings.BattleRoyale != null;
+			bool royale = state.Settings.BattleRoyale != null, freeForAll = state.Settings.FreeForAll != null;
 			string harborLabel = state.IsHarborAvailable ? "Harbor 4v4" : "Harbor (N/A)";
 			string harborAccent = state.IsHarborAvailable ? "#A6E3A1" : DimText;
 			sidebar.Add(
 				UI.Horizontal("adminTargetRow").Css("width: 100%; margin-bottom: 6px")
 					.Add(
 						CompactToggleButton("btnTargetBrawl", "Brawl", EvSelectTarget, "brawl", target == MatchTarget.Brawl, "#E8C55A", false),
-						CompactToggleButton("btnTargetMidtown", "Midtown 6v6", EvSelectTarget, "midtown", target == MatchTarget.Midtown && !royale, "#8BA8F8", true),
+						CompactToggleButton("btnTargetMidtown", "Midtown 6v6", EvSelectTarget, "midtown", target == MatchTarget.Midtown && !state.Settings.EveryoneAlone, "#8BA8F8", true),
 						CompactToggleButton("btnTargetHarbor", harborLabel, EvSelectTarget, "harbor", target == MatchTarget.Harbor, harborAccent, true)),
-				UI.Horizontal("adminRoyaleRow").Css("width: 100%; margin-bottom: 6px")
-					.Add(CompactToggleButton("btnBattleRoyale", "Battle Royale", EvSelectTarget, "royale", royale, "#E8C55A", false)));
+				UI.Horizontal("adminSoloRow").Css("width: 100%; margin-bottom: 6px")
+					.Add(
+						CompactToggleButton("btnBattleRoyale", "Battle Royale", EvSelectTarget, "royale", royale, "#E8C55A", false),
+						CompactToggleButton("btnFreeForAll", "Free For All", EvSelectTarget, "ffa", freeForAll, "#E8C55A", true)));
 		}
 
 		if (state.Settings.BattleRoyale != null)
 			sidebar.Add(
 				SettingRow("Tough Crates - Random item", "#E8C55A"),
 				SettingRow("Victory - Last survivor", "#A6E3A1"));
+
+		if (state.Settings.FreeForAll is { } rules)
+			sidebar.Add(SettingRow($"Victory - {FreeForAllPolicy.Goal(rules)}{(viewerIsAdmin ? " (/ffa <number>)" : "")}", "#A6E3A1"));
 
 		if (state.Settings.Target == MatchTarget.Harbor)
 			sidebar.Add(HarborBalanceRow(state.Settings.HarborBalance != null, viewerIsAdmin));
@@ -193,7 +198,7 @@ public sealed class LobbyUi
 
 		sidebar.Add(
 			SettingRow("Duplicate Heroes Enabled", "#A6E3A1"),
-			SettingRow(state.Settings.BattleRoyale != null ? "Teams - Everyone alone" : $"Team Size - {state.MaxTeamSize} vs {state.MaxTeamSize}", Cream),
+			SettingRow(state.Settings.EveryoneAlone ? "Teams - Everyone alone" : $"Team Size - {state.MaxTeamSize} vs {state.MaxTeamSize}", Cream),
 			SettingRow("Ready - Pick a Hero", Muted),
 			SectionBar("Unassigned"));
 

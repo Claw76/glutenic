@@ -430,8 +430,8 @@ public sealed class LobbyController
 
 	private void TrackPlayingTeam(CCitadelPlayerController player, LobbyMember member)
 	{
-		if (!member.IsAssigned && player.TeamNum is 2 or 3 &&
-			_state.TryJoinTeam(player.Slot, (LobbyTeam)player.TeamNum, -1, out _) &&
+		if (!member.IsAssigned && SoloTeams.IsPlaying(player.TeamNum) &&
+			_state.TryRestoreSide(member, player.TeamNum) &&
 			player.GetHeroPawn() is { IsValid: true } pawn)
 			member.Hero = pawn.HeroID;
 	}
@@ -578,7 +578,7 @@ public sealed class LobbyController
 		caller.Reply("[Lobby] License and source code: /source");
 		if (caller.HasPermission(VariantConfigPermission))
 		{
-			caller.Reply("[Lobby] Admin: /mode <brawl|normal|royale>, /matchmap <midtown|harbor>");
+			caller.Reply("[Lobby] Admin: /mode <brawl|normal|royale|ffa>, /matchmap <midtown|harbor>, /ffa <kill limit>");
 			if (_state.Settings.Target == MatchTarget.Harbor)
 				caller.Reply("[Lobby] Admin: /harborbalance [on|off]");
 			if (_state.Settings.UsesDraft)
@@ -596,7 +596,7 @@ public sealed class LobbyController
 	{
 		_firstWave.SetImmediate(MatchEngine.CurrentRules == MatchRules.Normal);
 		EngineSettings.SetTrooperSpawning(LobbyLifecycle.ShouldEnableTrooperSpawning(_state.Phase)
-			&& _state.Settings.BattleRoyale == null);
+			&& !_state.Settings.EveryoneAlone);
 	}
 
 	private void SyncMemberTeam(CCitadelPlayerController controller)
@@ -724,6 +724,8 @@ public sealed class LobbyController
 			Chat.PrintToChat(slot, $"[Lobby] Lootboxes: {LootboxCatalog.PoolLabel(loot.Pool)} pool / {LootboxCatalog.LayoutLabel(loot.Layout)} boxes");
 		if (_state.Settings.BattleRoyale != null)
 			Chat.PrintToChat(slot, $"[Lobby] Battle Royale: {BattleRoyalePolicy.Rules}");
+		if (_state.Settings.FreeForAll is { } freeForAll)
+			Chat.PrintToChat(slot, $"[Lobby] Free For All: {FreeForAllPolicy.Rules(freeForAll)}");
 	}
 
 	private void SendSummary(Action<string> send)

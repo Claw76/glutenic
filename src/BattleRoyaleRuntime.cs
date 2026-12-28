@@ -68,24 +68,16 @@ internal sealed class BattleRoyaleRuntime
 	private void ApplyTeams()
 	{
 		foreach (var controller in Players.GetAll())
-			if (_state.Find(BattleRoyalePolicy.PlayerKey(controller.PlayerSteamId, controller.Slot)) is { } entrant)
+			if (_state.Find(SoloTeams.PlayerKey(controller.PlayerSteamId, controller.Slot)) is { } entrant)
 				SoloTeams.Apply(controller, entrant.Team);
 	}
 
-	/// <summary>
-	/// Everything that fights for a side: it would attack everyone, and a destroyed Patron would end the match.
-	/// Some appear later, so this repeats.
-	/// </summary>
 	private void RemoveObjectives()
 	{
 		if (GlobalVars.CurTime < _nextObjectiveCheck)
 			return;
 		_nextObjectiveCheck = GlobalVars.CurTime + ObjectiveCheckSeconds;
-		var removed = Entities.All.Where(e => e.IsValid && BattleRoyalePolicy.IsObjective(e.DesignerName)).ToList();
-		foreach (var entity in removed)
-			entity.Remove();
-		if (removed.Count > 0)
-			Console.WriteLine($"{Tag} Removed " + string.Join(", ", removed.GroupBy(e => e.DesignerName).Select(g => $"{g.Count()} {g.Key}")));
+		SoloTeams.RemoveObjectives();
 	}
 
 	private void CheckSurvivors()
@@ -93,7 +85,7 @@ internal sealed class BattleRoyaleRuntime
 		var present = new HashSet<ulong>();
 		foreach (var controller in Players.GetAll())
 		{
-			ulong key = BattleRoyalePolicy.PlayerKey(controller.PlayerSteamId, controller.Slot);
+			ulong key = SoloTeams.PlayerKey(controller.PlayerSteamId, controller.Slot);
 			var pawn = controller.GetHeroPawn() is { IsValid: true } valid ? valid : null;
 			if (_state.IsEliminated(key))
 				KeepDead(pawn);
@@ -124,7 +116,7 @@ internal sealed class BattleRoyaleRuntime
 			return false;
 		}
 		if (!_state.Start(members.Select((m, i) => new BattleRoyaleEntrant(
-			BattleRoyalePolicy.PlayerKey(m.SteamId, m.Slot), SoloTeams.For(i), m.Name))))
+			SoloTeams.PlayerKey(m.SteamId, m.Slot), SoloTeams.For(i), m.Name))))
 			return false;
 		SoloTeams.OpenShops();
 		Console.WriteLine($"{Tag} Started with {_state.Entrants.Count} players, all alive={allAlive}");
@@ -154,9 +146,6 @@ internal sealed class BattleRoyaleRuntime
 			pawn.Kill(respawnImmediately: false);
 	}
 
-	/// <summary>
-	/// The end screen only knows the two sides. The winner takes one and everyone else the other.
-	/// </summary>
 	private void ApplyOutcome()
 	{
 		_outcomeApplied = true;
@@ -164,10 +153,8 @@ internal sealed class BattleRoyaleRuntime
 		{
 			Chat.PrintToChatAll($"{Tag} {winner.Name} is the last survivor and wins!");
 			Console.WriteLine($"{Tag} Winner {winner.Name}");
-			foreach (var controller in Players.GetAll())
-				if (_state.Find(BattleRoyalePolicy.PlayerKey(controller.PlayerSteamId, controller.Slot)) is { } entrant)
-					SoloTeams.Apply(controller, (int)(entrant.Key == winner.Key ? LobbyTeam.Amber : LobbyTeam.Sapphire));
-			GameRules.WinningTeam = (int)LobbyTeam.Amber;
+			SoloTeams.EndMatch(Players.GetAll().Where(c => _state.Find(SoloTeams.PlayerKey(c.PlayerSteamId, c.Slot)) != null),
+				c => SoloTeams.PlayerKey(c.PlayerSteamId, c.Slot) == winner.Key);
 			return;
 		}
 		Chat.PrintToChatAll($"{Tag} Nobody survived. The match is a draw.");

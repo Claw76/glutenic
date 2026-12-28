@@ -14,6 +14,7 @@ internal static class HotReloadTests
 		TestChosenHost();
 		TestLootboxes();
 		TestBattleRoyale();
+		TestFreeForAll();
 		TestControlWindow();
 		TestEmptyMatchWait();
 		TestValidity();
@@ -182,6 +183,34 @@ internal static class HotReloadTests
 		Assert(restored.Finished && restored.Winner?.Key == ana, "The restored match can still be won");
 	}
 
+	private static void TestFreeForAll()
+	{
+		var state = new LobbyState(new MatchSettings(MatchTarget.Midtown, FreeForAll: new(9)));
+		Assert(Reload(state).Settings == state.Settings, "Free For All survives");
+		var players = new List<FreeForAllPlayer> { new(1000, 5, "Ana", 3), new(0x8000000000000001UL, 6, "Bot") };
+		var session = new SavedSession { Match = { FreeForAll = new() { Players = players, OutcomeApplied = true } } };
+		var saved = HotReload.Decode(HotReload.Encode(session)).Match.FreeForAll!;
+		Assert(saved.OutcomeApplied && saved.Players.SequenceEqual(players), "Teams and scores survive");
+
+		var lobby = new LobbyState(state.Settings);
+		lobby.AddOrUpdateMember(0, 1000, "Ana", false, 0);
+		lobby.TryJoinTeam(0, LobbyTeam.Sapphire, 2, out _);
+		lobby.TrySelectHero(0, Heroes.Haze, out _);
+		lobby.TryTransition(LobbyEvent.MatchStarted, out _);
+		var active = Reload(lobby);
+		Assert(active.GetMember(0) is { Team: LobbyTeam.Sapphire, Hero: Heroes.Haze }, "Active side survives a reload");
+		Assert(active.RemoveMember(0), "Leave after reload");
+		var back = active.AddOrUpdateMember(4, 1000, "Ana", false, 1);
+		Assert(back is { PreviousTeam: LobbyTeam.Sapphire, Hero: Heroes.Haze, IsAssigned: false }
+			&& active.TryRestoreSide(back, SoloTeams.For(3)) && back.Team == LobbyTeam.Sapphire,
+			"Free For All side survives a reload and reconnect");
+		lobby.RemoveMember(0);
+		var away = Reload(lobby);
+		var returning = away.AddOrUpdateMember(5, 1000, "Ana", false, 2);
+		Assert(returning.PreviousTeam == LobbyTeam.Sapphire && away.TryRestoreSide(returning, SoloTeams.For(4))
+			&& returning.Team == LobbyTeam.Sapphire, "Returning Free For All player keeps their side across reload");
+	}
+
 	private static void TestControlWindow()
 	{
 		// Reload in the middle of a stun. Protection must trigger at the same moment as without one.
@@ -238,7 +267,7 @@ internal static class HotReloadTests
 		// A snapshot from older code lacks new fields and may contain removed ones.
 		var old = HotReload.Decode("""{"Map":"dl_midtown","Removed":1,"Lobby":{"Map":"dl_midtown","Rules":1}}""");
 		Assert(old.Lobby.ChristmasBroker && old.Lobby.Members.Count == 0 && old.Lobby.Returning.Count == 0 && old.Match.Shop == null
-			&& !old.Lobby.BattleRoyale && old.Match.BattleRoyale == null && old.EmptyMatchDeadline == null, "Missing fields use defaults");
+			&& !old.Lobby.BattleRoyale && old.Match.BattleRoyale == null && old.Lobby.FreeForAll == null && old.Match.FreeForAll == null && old.EmptyMatchDeadline == null, "Missing fields use defaults");
 	}
 
 	private static SavedSession Session(LobbyState state) => new() { Lobby = state.Save() };

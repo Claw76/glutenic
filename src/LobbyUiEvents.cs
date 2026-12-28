@@ -37,6 +37,11 @@ internal static class LobbyUiEvents
 				settings.BattleRoyale(Caller.Of(e.Caller));
 				return;
 			}
+			if (e.ArgAt(0) == "ffa")
+			{
+				settings.SelectFreeForAll(Caller.Of(e.Caller));
+				return;
+			}
 			MatchTarget? target = e.ArgAt(0).Trim().ToLowerInvariant() switch
 			{
 				"brawl" => MatchTarget.Brawl,

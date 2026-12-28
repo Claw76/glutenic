@@ -35,6 +35,8 @@ public sealed class LobbyMember
 	public bool WelcomedVanilla { get; set; }
 	public long ConnectedAtTicks { get; set; }
 	internal bool JoinPending { get; set; }
+	/// <summary>The side this player had before they left.</summary>
+	internal LobbyTeam PreviousTeam { get; set; }
 	internal Dictionary<string, double> MayhemOverrides { get; } = [];
 	internal string MayhemTarget { get; set; } = "all";
 
@@ -159,7 +161,8 @@ public sealed partial class LobbyState
 		? "Lootboxes are not available: the server could not read its item data."
 		: settings.BattleRoyale != null && LootboxCatalog.Items.Count == 0
 		? "Battle Royale is not available: the server could not read its item data."
-		: settings.StartBlockerFor(IsHarborAvailable);
+		: settings.StartBlockerFor(IsHarborAvailable)
+			?? (settings.FreeForAll is { } freeForAll ? FreeForAllPolicy.Problem(freeForAll) : null);
 
 	private bool TeamsFit(int capacity, out string reason)
 	{
@@ -299,10 +302,23 @@ public sealed partial class LobbyState
 	{
 		if (!TryConfigure(Settings with
 		{
-			Target = MatchTarget.Midtown, Lootboxes = null, HarborBalance = null, BattleRoyale = new(),
+			Target = MatchTarget.Midtown, Lootboxes = null, HarborBalance = null, BattleRoyale = new(), FreeForAll = null,
 		}, out message))
 			return false;
 		message = $"Match set to {Settings.Title} on {Settings.Target.MapName}. {BattleRoyalePolicy.Rules}";
+		return true;
+	}
+
+	/// <summary>Always plays on Normal Midtown and keeps Lootboxes. Selecting any other mode or map turns it off.</summary>
+	public bool TryEnableFreeForAll(int killLimit, out string message)
+	{
+		var freeForAll = new FreeForAllSettings(killLimit);
+		if (!TryConfigure(Settings with
+		{
+			Target = MatchTarget.Midtown, HarborBalance = null, BattleRoyale = null, FreeForAll = freeForAll,
+		}, out message))
+			return false;
+		message = $"Match set to {Settings.Title} on {Settings.Target.MapName}. {FreeForAllPolicy.Rules(freeForAll)}";
 		return true;
 	}
 
@@ -414,6 +430,7 @@ public sealed partial class LobbyState
 			// During a match the engine decides the team.
 			if (Phase == LobbyPhase.Lobby)
 				TryJoinTeam(slot, saved.Team, saved.TeamRow < MaxTeamSize ? saved.TeamRow : -1, out _);
+			member.PreviousTeam = saved.Team;
 			member.Hero = saved.Hero;
 			member.ConnectedAtTicks = saved.ConnectedAtTicks;
 			foreach (var entry in saved.MayhemOverrides)
@@ -435,6 +452,25 @@ public sealed partial class LobbyState
 			if (viewer.MayhemTarget == $"#{slot}")
 				viewer.MayhemTarget = "all";
 		return true;
+	}
+
+	/// <summary>
+	/// Puts someone who already plays back on a lobby side. A combat team above 3 does not say which one,
+	/// so this prefers the side they had.
+	/// </summary>
+	internal bool TryRestoreSide(LobbyMember member, int combatTeam)
+	{
+		if (Settings.FreeForAll != null && member.PreviousTeam is LobbyTeam.Amber or LobbyTeam.Sapphire)
+		{
+			var previous = member.PreviousTeam;
+			return TryJoinTeam(member.Slot, previous, -1, out _)
+				|| TryJoinTeam(member.Slot, previous == LobbyTeam.Amber ? LobbyTeam.Sapphire : LobbyTeam.Amber, -1, out _);
+		}
+		if (combatTeam < SoloTeams.First)
+			return TryJoinTeam(member.Slot, (LobbyTeam)combatTeam, -1, out _);
+		var side = member.PreviousTeam == LobbyTeam.Sapphire ? LobbyTeam.Sapphire : LobbyTeam.Amber;
+		return TryJoinTeam(member.Slot, side, -1, out _)
+			|| TryJoinTeam(member.Slot, side == LobbyTeam.Amber ? LobbyTeam.Sapphire : LobbyTeam.Amber, -1, out _);
 	}
 
 	public const string NoLateJoin = "Nobody can join a running Battle Royale.";
@@ -644,6 +680,8 @@ public sealed partial class LobbyState
 			lines.Add("Unassigned: " + string.Join(", ", unassigned.Select(FormatMemberShort)));
 		if (Settings.BattleRoyale != null)
 			lines.Add($"Battle Royale: ON. {BattleRoyalePolicy.Rules}");
+		if (Settings.FreeForAll is { } freeForAll)
+			lines.Add($"Free For All: ON. {FreeForAllPolicy.Rules(freeForAll)}");
 		lines.Add($"Total Mayhem: {(MayhemEnabled ? "ON" : "OFF")}");
 		if (Settings.Mayhem is { } mayhem)
 			lines.AddRange(MayhemPolicy.DescribeLines(mayhem).Select(line => "  " + line));

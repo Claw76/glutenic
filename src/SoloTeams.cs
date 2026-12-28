@@ -1,3 +1,4 @@
+using System.Numerics;
 using DeadworksManaged.Api;
 
 /// <summary>
@@ -12,6 +13,10 @@ internal static class SoloTeams
 
 	public static int For(int player) => player is >= 0 and < Count ? First + player
 		: throw new ArgumentOutOfRangeException(nameof(player), player, $"There are {Count} solo teams.");
+
+	/// <summary>Follows the player, because slot numbers are reused. Bots have no Steam ID.</summary>
+	public static ulong PlayerKey(ulong steamId, int slot) =>
+		steamId != 0 ? steamId : 0x8000000000000000UL | (uint)slot;
 
 	/// <summary>True for a hero who plays in the match, on a side or alone.</summary>
 	public static bool IsPlaying(int team) => team is 2 or 3 or >= First and < First + Count;
@@ -58,6 +63,40 @@ internal static class SoloTeams
 				shop.TeamNum = neutral;
 	}
 
+	/// <summary>Where the shops outside the bases are. The ones in the bases are below their zones.</summary>
+	public static List<Vector3> StreetShops() => [.. Entities.ByDesignerName("trigger_item_shop")
+		.Where(shop => shop.IsValid && MathF.Abs(shop.Position.Y) < 5000).Select(shop => shop.Position)];
+
+	private static readonly HashSet<string> Objectives = new(StringComparer.OrdinalIgnoreCase)
+	{
+		"npc_trooper", "npc_trooper_boss", "npc_boss_tier1", "npc_boss_tier2", "npc_boss_tier3", "npc_boss_tier3core",
+		"npc_barrack_boss", "npc_base_defense_sentry", "npc_midboss",
+	};
+
+	public static bool IsObjective(string? designerName) => designerName != null && Objectives.Contains(designerName);
+
+	/// <summary>
+	/// Everything that fights for a side: it would attack everyone, and a destroyed Patron would end the match.
+	/// Some appear later, so repeat this.
+	/// </summary>
+	public static void RemoveObjectives()
+	{
+		var removed = Entities.All.Where(e => e.IsValid && IsObjective(e.DesignerName)).ToList();
+		foreach (var entity in removed)
+			entity.Remove();
+		if (removed.Count > 0)
+			Console.WriteLine("[SoloTeams] Removed " + string.Join(", ", removed.GroupBy(e => e.DesignerName).Select(g => $"{g.Count()} {g.Key}")));
+	}
+
+	/// <summary>The end screen only knows the two sides. The winner takes one and everyone else the other.</summary>
+	public static void EndMatch(IEnumerable<CCitadelPlayerController> players, Func<CCitadelPlayerController, bool> isWinner)
+	{
+		const int winners = 2, losers = 3;
+		foreach (var controller in players.ToList())
+			Apply(controller, isWinner(controller) ? winners : losers);
+		GameRules.WinningTeam = winners;
+	}
+
 	private const int ShooterOffset = 0x04;
 	private const int IgnoredEntityOffset = 0xC4;
 	private const uint NoEntity = uint.MaxValue;
@@ -67,7 +106,7 @@ internal static class SoloTeams
 	/// engine knows no team above 4. Without this, players shoot themselves. The engine sends
 	/// OverrideShotParams for each new bullet, with a pointer to the bullet's settings. One of them is
 	/// an entity to ignore, which guns leave empty. The offsets are from build 6965;
-	/// scripts/test_battle_royale.py checks them.
+	/// scripts/test_battle_royale.py and scripts/test_free_for_all.py check them.
 	/// </summary>
 	public static unsafe void IgnoreShooter(ModifierEvent evt)
 	{

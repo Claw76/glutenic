@@ -83,7 +83,7 @@ internal static class BattleRoyaleTests
 		Assert(BattleRoyalePolicy.IsToughCrate("citadel_breakable_prop_tough_crate")
 			&& BattleRoyalePolicy.IsToughCrate("citadel_breakable_prop_tough_crate_xmaspresent")
 			&& !BattleRoyalePolicy.IsToughCrate("citadel_breakable_prop_wooden_crate") && !BattleRoyalePolicy.IsToughCrate(null), "Only Tough Crates count");
-		Assert(BattleRoyalePolicy.PlayerKey(76, 3) == 76 && BattleRoyalePolicy.PlayerKey(0, 3) != BattleRoyalePolicy.PlayerKey(0, 4),
+		Assert(SoloTeams.PlayerKey(76, 3) == 76 && SoloTeams.PlayerKey(0, 3) != SoloTeams.PlayerKey(0, 4),
 			"Bots differ by slot");
 
 		const int slots = LootboxCatalog.DefaultItemSlots;
@@ -108,8 +108,8 @@ internal static class BattleRoyaleTests
 		Assert(teams.Distinct().Count() == players && teams.All(t => t > 4), "Everyone in a full lobby has a team of their own");
 		Assert(teams.All(SoloTeams.IsPlaying) && SoloTeams.IsPlaying(2) && SoloTeams.IsPlaying(3)
 			&& new[] { 0, 1, 4, players + SoloTeams.First }.All(t => !SoloTeams.IsPlaying(t)), "Playing teams");
-		Assert(BattleRoyalePolicy.IsObjective("npc_boss_tier3") && !BattleRoyalePolicy.IsObjective("npc_trooper_neutral")
-			&& !BattleRoyalePolicy.IsObjective("player") && !BattleRoyalePolicy.IsObjective(null), "Neutral camps stay");
+		Assert(SoloTeams.IsObjective("npc_boss_tier3") && !SoloTeams.IsObjective("npc_trooper_neutral")
+			&& !SoloTeams.IsObjective("player") && !SoloTeams.IsObjective(null), "Neutral camps stay");
 		var state = new BattleRoyaleState();
 		state.Start([new(7, SoloTeams.For(0), "A")]);
 		Assert(state.Find(7)?.Team == SoloTeams.First && state.Find(8) == null, "Finds a player");
