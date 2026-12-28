@@ -19,6 +19,6 @@ git apply "$patches"/*.patch
 cp "$patches/LICENSE" ../LICENSE
 [[ ${1:-} != source ]] || exit 0
 build=(cargo xwin build)
-[[ $OSTYPE != msys* ]] || build=(cargo build)
+[[ ${OS:-} != Windows_NT ]] || build=(cargo build)
 "${build[@]}" --locked --release -p opentunnel-cli --target x86_64-pc-windows-msvc
 cp target/x86_64-pc-windows-msvc/release/opentunnel.exe ../opentunnel.exe
