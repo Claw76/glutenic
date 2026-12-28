@@ -145,6 +145,8 @@ def collect(out: Path) -> None:
     release = ROOT / "launcher/target"
     shutil.copy2(release / "release/glutenic-launcher", out / FILES["linux-x86_64"])
     shutil.copy2(release / WINDOWS / "release/glutenic-launcher.exe", out / FILES["windows-x86_64"])
+    if b"vcruntime140" in (out / FILES["windows-x86_64"]).read_bytes().lower():
+        raise SystemExit("The Windows launcher needs VCRUNTIME140.dll; see launcher/.cargo/config.toml")
     (out / FILES["notices"]).write_text(notices(), encoding="utf-8")
 
     plugins = ROOT / "src/bin/Release/net10.0"
