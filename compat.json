@@ -5,7 +5,7 @@
   "bootstrap_version": 9,
   "bootstrap_sha256": "d688ba6850c8db4fbe1d9ed36fec56580ea8f831ec32f59fed9b1e0640242c76",
   "opentunnel_commit": "2a550bf14c1f60ba41fe0ff484d8e3bceb42c5e5",
-  "launcher_version": "0.8.0",
+  "launcher_version": "0.9.0",
   "maps": {
     "dl_harbor": {
       "version": "2.3",
