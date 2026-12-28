@@ -191,6 +191,24 @@ internal static class HotReloadTests
 		var session = new SavedSession { Match = { FreeForAll = new() { Players = players, OutcomeApplied = true } } };
 		var saved = HotReload.Decode(HotReload.Encode(session)).Match.FreeForAll!;
 		Assert(saved.OutcomeApplied && saved.Players.SequenceEqual(players), "Teams and scores survive");
+
+		var lobby = new LobbyState(state.Settings);
+		lobby.AddOrUpdateMember(0, 1000, "Ana", false, 0);
+		lobby.TryJoinTeam(0, LobbyTeam.Sapphire, 2, out _);
+		lobby.TrySelectHero(0, Heroes.Haze, out _);
+		lobby.TryTransition(LobbyEvent.MatchStarted, out _);
+		var active = Reload(lobby);
+		Assert(active.GetMember(0) is { Team: LobbyTeam.Sapphire, Hero: Heroes.Haze }, "Active side survives a reload");
+		Assert(active.RemoveMember(0), "Leave after reload");
+		var back = active.AddOrUpdateMember(4, 1000, "Ana", false, 1);
+		Assert(back is { PreviousTeam: LobbyTeam.Sapphire, Hero: Heroes.Haze, IsAssigned: false }
+			&& active.TryRestoreSide(back, SoloTeams.For(3)) && back.Team == LobbyTeam.Sapphire,
+			"Free For All side survives a reload and reconnect");
+		lobby.RemoveMember(0);
+		var away = Reload(lobby);
+		var returning = away.AddOrUpdateMember(5, 1000, "Ana", false, 2);
+		Assert(returning.PreviousTeam == LobbyTeam.Sapphire && away.TryRestoreSide(returning, SoloTeams.For(4))
+			&& returning.Team == LobbyTeam.Sapphire, "Returning Free For All player keeps their side across reload");
 	}
 
 	private static void TestControlWindow()

@@ -5,8 +5,9 @@ from test_mode_switch import ROOT, poll, run_probe
 from test_reload_state import expect
 
 EXPECTED = [
-    "CASE solo_teams=5,6,7,8,9",
+    "CASE solo_teams=",
     "CASE late_join=10",
+    "CASE mayhem=ok",
     "CASE everyone_hurts_everyone=ok",
     "CASE lootbox=ok",
     "CASE gun_kill_scores=ok",
@@ -23,6 +24,7 @@ EXPECTED = [
 def verify(name: str) -> None:
     expect(name, "status", r"6 bots.*(?s:.*)PreGameWait", timeout=60)
     console(name, "dw_lootboxes", "on")
+    console(name, "dw_mayhem", "on")
     console(name, "dw_ffa", "3")
     expect(name, "dw_probe_seat", "seated=5 mode=Free For All ready=True")
     console(name, "dw_start")

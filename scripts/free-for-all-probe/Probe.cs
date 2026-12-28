@@ -75,6 +75,16 @@ public sealed partial class Plugin
 	private bool OnOwnTeam(int bot) => Entry(bot) is { Team: >= SoloTeams.First } entry && Pawn(bot).TeamNum == entry.Team
 		&& Bot(bot).TeamNum == entry.Team && Pawn(bot).AbilityComponent.Abilities.All(a => !a.IsValid || a.TeamNum == entry.Team);
 
+	private bool HasMayhem(CCitadelPlayerPawn pawn)
+	{
+		var member = _lobby.State.GetMember(pawn.Controller?.Slot ?? -1);
+		if (member == null || pawn.ModifierProp?.Modifiers is not { } mods)
+			return false;
+		var plan = MayhemPolicy.BuildNativePlan(_lobby.State.ResolveMayhem(member.Team, member));
+		return plan.Modifiers.Count > 0 && plan.Modifiers.All(spec =>
+			mods.Count(m => m.IsValid && m.SubclassVData?.Name == spec.VData) == 1);
+	}
+
 	private IEnumerable<double> Attack(int from, int to, InputButton button, int distance, int health)
 	{
 		var spot = new Vector3(-73, -408, -96); // Level ground.
@@ -125,6 +135,10 @@ public sealed partial class Plugin
 		for (int i = 0; i < 120 && Riding(Pawn(late)); i++)
 			yield return 0.5;
 
+		yield return 0.5;
+		Require(Enumerable.Range(0, _bots.Count).All(bot => HasMayhem(Pawn(bot))), "Mayhem modifiers missing on solo teams");
+		Log("CASE mayhem=ok");
+
 		foreach (var (from, to) in new[] { (0, 1), (0, 2), (2, 0), (late, 0), (1, late) })
 			// The dagger puts the target to sleep. An awake bot can parry the melee attack.
 			foreach (var (attack, button, distance, needed) in new[]
@@ -160,6 +174,7 @@ public sealed partial class Plugin
 		Require(distanceToShop < 300 && nearestEnemy > 1500 && Pawn(1).Schema.m_bInItemShopZone, $"respawned at {Pawn(1).Position}");
 		yield return 3;
 		Require(Pawn(1).IsAlive && SoloTeams.StreetShops().Min(s => Vector3.Distance(s, Pawn(1).Position)) < 300, $"moved to {Pawn(1).Position}");
+		Require(HasMayhem(Pawn(1)), "Mayhem modifiers missing after respawn");
 		Log("CASE respawns_at_shop=ok");
 		foreach (var (from, to) in new[] { (1, 0), (0, 1) })
 		{

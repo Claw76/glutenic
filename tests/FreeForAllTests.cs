@@ -12,6 +12,7 @@ internal static class FreeForAllTests
 		TestSettings();
 		TestLobby();
 		TestPlayers();
+		TestReconnectAndMayhem();
 		TestSpots();
 		TestUi();
 		Console.WriteLine("Passed Free For All tests.");
@@ -106,6 +107,43 @@ internal static class FreeForAllTests
 		restored.Restore(state.Players);
 		Assert(restored.RecordKill(3, 4) is { Score: 2 } && restored.Winner?.Key == 3 && restored.Leaderboard.First().Key == 3, "The limit wins");
 		Assert(restored.RecordKill(4, 3) == null && restored.Winner?.Key == 3, "Later kills do not count");
+	}
+
+	private static void TestReconnectAndMayhem()
+	{
+		var lobby = new LobbyState();
+		Assert(lobby.TryEnableFreeForAll(4, out _) && lobby.TrySetMayhemEnabled(true, out _), "Enable Free For All with Mayhem");
+		var ana = lobby.AddOrUpdateMember(0, 101, "Ana", false, 0);
+		Assert(lobby.TryJoinTeam(0, LobbyTeam.Sapphire, 2, out _) && lobby.TrySelectHero(0, Heroes.Haze, out _), "Seat Ana");
+		Assert(lobby.EditOverride("sapphire", "fire", "2x", out _) && lobby.EditOverride("#0", "reload", "2x", out _),
+			"Set side and player Mayhem overrides");
+		var expected = lobby.ResolveMayhem(ana.Team, ana);
+		Assert(expected.FireRate == 2 && expected.ReloadSpeed == 2, "Side and player overrides combine");
+		Assert(lobby.TryTransition(LobbyEvent.MatchStarted, out _), "Match starts");
+
+		// The real reconnect path: remove stores the side, AddOrUpdateMember reads it back,
+		// and TrackPlayingTeam passes the engine's solo team to TryRestoreSide.
+		Assert(lobby.RemoveMember(0), "Disconnect Ana");
+		var sameSlot = lobby.AddOrUpdateMember(0, 101, "Ana", false, 10);
+		Assert(!sameSlot.IsAssigned && sameSlot.PreviousTeam == LobbyTeam.Sapphire && sameSlot.Hero == Heroes.Haze,
+			"Reconnect remembers the side and hero");
+		Assert(lobby.TryRestoreSide(sameSlot, SoloTeams.For(3)) && sameSlot.Team == LobbyTeam.Sapphire && sameSlot.IsReady,
+			"Reconnect restores the same side");
+		Assert(lobby.ResolveMayhem(sameSlot.Team, sameSlot) == expected, "Reconnect keeps Mayhem overrides");
+
+		Assert(lobby.RemoveMember(0), "Disconnect again");
+		var moved = lobby.AddOrUpdateMember(7, 101, "Ana", false, 20);
+		Assert(moved.PreviousTeam == LobbyTeam.Sapphire && moved.Hero == Heroes.Haze && !moved.IsAssigned,
+			"Second reconnect remembers the side after a slot change");
+		Assert(lobby.TryRestoreSide(moved, SoloTeams.For(2)) && moved.Team == LobbyTeam.Sapphire, "Second reconnect restores the kept side");
+		Assert(lobby.ResolveMayhem(moved.Team, moved) == expected, "Mayhem override follows the player");
+
+		// Even if a reconnecting engine controller briefly reports a lobby side, FFA keeps the saved side.
+		Assert(lobby.RemoveMember(7), "Disconnect before engine-side reconnect");
+		var misreported = lobby.AddOrUpdateMember(9, 101, "Ana", false, 30);
+		Assert(misreported.PreviousTeam == LobbyTeam.Sapphire && lobby.TryRestoreSide(misreported, 2)
+			&& misreported.Team == LobbyTeam.Sapphire, "A remembered side wins over a lobby-side engine number in FFA");
+		Assert(lobby.ResolveMayhem(misreported.Team, misreported) == expected, "Mayhem overrides still apply");
 	}
 
 	private static void TestSpots()

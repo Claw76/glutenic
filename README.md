@@ -2,7 +2,7 @@
 
 # Glutenic
 
-Custom Deadlock matches: Street Brawl with item variants, Lootboxes, Total Mayhem and more. The server is a [Deadworks](https://deadworks.net) plugin. Players join with the Glutenic Launcher and a `GLTN-` invite.
+Custom Deadlock matches: Street Brawl with item variants, Lootboxes, Total Mayhem, Battle Royale, Free For All and more. The server is a [Deadworks](https://deadworks.net) plugin. Players join with the Glutenic Launcher and a `GLTN-` invite.
 
 Free software under the [AGPL-3.0](LICENSE) with [exceptions and notices](NOTICE.md). Not affiliated with Valve. No game files are included.
 
@@ -88,7 +88,7 @@ The 4v4 community map Harbor is off by default, because every player must then d
 
 ### Change the plugin during a match
 
-Edit files in `src/`, then run `mise run hot-reload`. It runs the C# tests and swaps the plugin while the match keeps running. Teams, settings, Mayhem overrides, open lobby panels, item variants, crowd control protection, Lootbox offers and Battle Royale eliminations carry over; the map, heroes, items and souls stay in the engine. If the new plugin fails to load, the previous one goes back automatically.
+Edit files in `src/`, then run `mise run hot-reload`. It runs the C# tests and swaps the plugin while the match keeps running. Teams, settings, Mayhem overrides, open lobby panels, item variants, crowd control protection, Lootbox offers, Battle Royale eliminations and Free For All scores carry over; the map, heroes, items and souls stay in the engine. If the new plugin fails to load, the previous one goes back automatically.
 
 - The running plugin must already support this. Install the first supporting version with `mise run stop` and `mise run brawl`.
 - The command refuses while a map loads or a match is starting. Retry a few seconds later.
@@ -121,6 +121,7 @@ The address and password are stored in `citadel/cfg/glutenic_reconnect.cfg`. Kee
 - Lootboxes mode (Normal rules) replaces the shop contents with tier-priced boxes. Admins configure it with `/lootboxes` or the lobby controls. The server reads item names and descriptions from its own game files at startup. Open the shop with the usual key. For an imbue, choose a compatible ability or use `/lootbox take <1-4>`. Press Esc or Close to leave without buying. Reopen the shop to resume a pending draw, including after reconnecting.
 - Admins can keep match settings across server restarts with `/preset <save|load|delete> <name>` and `/preset list`. The file is `configs/glutenic-presets.json`; it contains no players and nothing loads automatically.
 - Battle Royale (Midtown, 2 to 12 players) starts with `/mode royale` or the lobby button. Everyone fights alone, including players on the same lobby side, which only decides the base they start in. The last survivor wins. A player who dies or disconnects is out, and nobody can join late. Whoever breaks a Tough Crate gets a random ordinary item, and everyone can use every shop. There are no troopers, Guardians, Walkers, Patrons or mid-boss, and no shrinking circle.
+- Free For All (Midtown, up to 12 players) starts with `/mode ffa`, `/ffa <kill limit>` (1 to 99, default 15), or the lobby button. Everyone fights alone, including players on the same lobby side; each player gets their own team, so guns ignore their shooter and melee and abilities hit every other player. The first to reach the kill limit wins. After dying, a player respawns at the street shop farthest from living enemies. There are no troopers or objectives, and every shop sells to everyone. Players can join late as spectators with `/amber <hero>` or `/sapphire <hero>`. `/ffa` during a match shows the scores. Free For All works with Lootboxes and Total Mayhem, cannot be combined with Battle Royale, and uses Midtown only.
 - Corrupted/Enhanced flags are applied through `DraftVariants` and the network-state-changing accessor. Synthetic Corrupted variants for T1/T2/T5 are server-side content work-in-progress; client tooltip/effect verification still needs real-client playtesting.
 - The native draft-option panel only renders the Enhanced indicator, not the corrupted icon frame. The client bootstrap registers a layout-less `sb_draft_variants` panel; the server sends each player's team variant there and the bootstrap overlays the native corrupted item frame on main and bonus draft icons for Corrupted teams.
 
@@ -145,6 +146,7 @@ mise run launcher-windows      # cross-compile Windows launcher (not runtime-tes
 mise run hot-reload            # C# tests + plugin swap that keeps the running match
 mise run check-updates         # compare the pins with the newest Deadlock and Deadworks
 mise run test-hot-reload       # the same swap against bot matches in isolated servers
+mise run test-free-for-all     # Free For All teams, combat, respawns, scores and win
 mise run deploy                # check + plugin copy; refused while the server is in use
 mise run console dw_plugin list
 mise run console citadel_gamemode_streetbrawl_enabled
@@ -155,5 +157,6 @@ mise run stop
 
 - Live client verification is still required for native hero selection, Alt+Tab, reconnect continuity and full rematch state. Check that the replacement shop appears immediately, Esc and Close release the cursor before any purchase, imbue buttons work and pending offers survive reconnect. Automated tests cover lobby and lootbox state, UI messages, client script dispatch, invite examples and launch/restore flows; `mise run test-lootboxes` covers the offline engine hooks.
 - Battle Royale has only been tested offline with bots. With real clients, check that your own bullets, tracers and hit markers look right, that others look like enemies, that shops open, breaking a crate by heavy melee, the item it gives, and what eliminated players and the winner see. `mise run test-battle-royale` covers the server side: every pair can hurt each other with guns, abilities and melee.
+- Free For All has only been tested offline with bots. With real clients, check that your own bullets, tracers and hit markers look right, that other players look like enemies, that respawning at a street shop and late joining with a hero work, that reconnecting keeps your side and score, that Mayhem and Lootboxes work together with it, and what the winner sees when the match returns to the lobby. `mise run test-free-for-all` covers the server side: teams, guns, abilities and melee between players, late join, Lootboxes, kills, respawns, hot reload and the win.
 - Launcher updates work only in release builds. There is no release yet, so the update has not run against GitHub or on Windows.
 - No game files, credentials, `.local/` state or generated caches belong in git.

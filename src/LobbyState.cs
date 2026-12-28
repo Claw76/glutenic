@@ -460,6 +460,12 @@ public sealed partial class LobbyState
 	/// </summary>
 	internal bool TryRestoreSide(LobbyMember member, int combatTeam)
 	{
+		if (Settings.FreeForAll != null && member.PreviousTeam is LobbyTeam.Amber or LobbyTeam.Sapphire)
+		{
+			var previous = member.PreviousTeam;
+			return TryJoinTeam(member.Slot, previous, -1, out _)
+				|| TryJoinTeam(member.Slot, previous == LobbyTeam.Amber ? LobbyTeam.Sapphire : LobbyTeam.Amber, -1, out _);
+		}
 		if (combatTeam < SoloTeams.First)
 			return TryJoinTeam(member.Slot, (LobbyTeam)combatTeam, -1, out _);
 		var side = member.PreviousTeam == LobbyTeam.Sapphire ? LobbyTeam.Sapphire : LobbyTeam.Amber;
