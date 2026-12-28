@@ -1,4 +1,4 @@
 # Public keys that may sign launcher updates, one per line: the release key, then the
 # offline backup key. "mise run release-keys" adds them. Without keys, updates are off.
-U0wOCDiqgYcIO9HUAEFlYrXUhyzZApL0GSRQLXq5Tq28ddEk1pAf5xfj
-U0xRqe+yIIVuAyBbjNK6PwAPBG7rOk280pBpZkWQUOM4+hFS1twHEwm9
+U0ySXaNTfFqSmgiWeCU1XfDVW8UuKDTcUErM87CIrjV5pwz2YnWIUUQc
+U0xR9iuue6bpmPiN8McxC9Gr6Q0VVcDzr2JUnZtyjjuPeoHraHAgvwKV
