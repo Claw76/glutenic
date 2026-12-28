@@ -40,6 +40,13 @@ public sealed partial class Plugin
 	public override HookResult OnModifyCurrency(ModifyCurrencyEvent args) =>
 		_match?.OnModifyCurrency(args) ?? HookResult.Continue;
 
+	[GameEventHandler("player_death")]
+	public HookResult OnPlayerDeath(GameEvent args)
+	{
+		_match?.OnPlayerDeath(args);
+		return HookResult.Continue;
+	}
+
 	// Keep the dedicated server alive for /rematch.
 	[GameEventHandler("gameover_msg")]
 	public HookResult OnGameOver(GameEvent args) => _lobby.IsEnabled ? HookResult.Stop : HookResult.Continue;
@@ -103,8 +110,17 @@ public sealed partial class Plugin
 	[Command("christmas", Permission = LobbyController.VariantConfigPermission, Description = "Toggle the Christmas Broker in the lobby")]
 	public void CmdChristmas(Caller caller) => _lobby.Settings.Rule(caller, "christmas");
 
-	[Command("mode", "matchmode", Permission = LobbyController.VariantConfigPermission, Description = "Admin: set match mode (/mode <brawl|normal|royale>)")]
+	[Command("mode", "matchmode", Permission = LobbyController.VariantConfigPermission, Description = "Admin: set match mode (/mode <brawl|normal|royale|ffa>)")]
 	public void CmdMode(Caller caller, params string[] args) => _lobby.Settings.Mode(caller, args);
+
+	[Command("ffa", "freeforall", Description = "Show Free For All scores or settings (admin in the lobby: /ffa <kill limit>)")]
+	public void CmdFreeForAll(Caller caller, params string[] args)
+	{
+		if (_lobby.IsEnabled && _lobby.Phase != LobbyPhase.Lobby && args.Length == 0)
+			_match?.ReplyFreeForAllScores(caller);
+		else
+			_lobby.Settings.FreeForAll(caller, args);
+	}
 
 	[Command("matchmap", "setmap", Permission = LobbyController.VariantConfigPermission, Description = "Admin: set match map (/matchmap <midtown|harbor>)")]
 	public void CmdMatchMap(Caller caller, params string[] args) => _lobby.Settings.Map(caller, args);

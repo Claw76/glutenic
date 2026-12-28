@@ -55,14 +55,15 @@ internal sealed class LobbySettingsCommands(LobbyState state, Func<Caller, bool>
 	public void Mode(Caller caller, string[] args) => Configure(caller, "change the match mode", (out string message) =>
 	{
 		if (args.Length == 0)
-			return Fail($"Current match: {state.Settings.Title} on {state.Settings.Target.MapName} ({state.Settings.Target.Map}). Usage: /mode <brawl|normal|royale>", out message);
+			return Fail($"Current match: {state.Settings.Title} on {state.Settings.Target.MapName} ({state.Settings.Target.Map}). Usage: /mode <brawl|normal|royale|ffa>", out message);
 		return args[0].Trim().ToLowerInvariant() switch
 		{
 			"brawl" or "streetbrawl" or "street_brawl" => TryTarget(MatchTarget.Brawl, out message),
 			"normal" or "standard" => TryTarget(
 				state.Settings.Target == MatchTarget.Harbor ? MatchTarget.Harbor : MatchTarget.Midtown, out message),
 			"royale" or "br" or "battleroyale" or "battle_royale" => TryBattleRoyale(out message),
-			_ => Fail("Unknown mode. Use: /mode brawl, /mode normal or /mode royale", out message),
+			"ffa" or "freeforall" or "free_for_all" => TryFreeForAll(null, out message),
+			_ => Fail("Unknown mode. Use: /mode brawl, /mode normal, /mode royale or /mode ffa", out message),
 		};
 	});
 
@@ -92,6 +93,28 @@ internal sealed class LobbySettingsCommands(LobbyState state, Func<Caller, bool>
 		return true;
 	}
 
+	/// <summary>A number selects the mode with that kill limit. Without one, says what is set.</summary>
+	public void FreeForAll(Caller caller, string[] args)
+	{
+		if (args.Length > 0)
+			Configure(caller, "change Free For All", (out string message) => args.Length == 1 && int.TryParse(args[0], out int limit)
+				? TryFreeForAll(limit, out message) : Fail("Usage: /ffa <kill limit>, for example /ffa 15", out message));
+		else if (checkOpen(caller))
+			caller.Reply(state.Settings.FreeForAll is { } settings ? $"[Lobby] Free For All: {FreeForAllPolicy.Rules(settings)}"
+				: "[Lobby] Free For All is off. An admin can select it with /ffa <kill limit>.");
+	}
+
+	public void SelectFreeForAll(Caller caller) =>
+		Configure(caller, "change the match mode", (out string message) => TryFreeForAll(null, out message));
+
+	private bool TryFreeForAll(int? killLimit, out string message)
+	{
+		if (!state.TryEnableFreeForAll(killLimit ?? (state.Settings.FreeForAll ?? new()).KillLimit, out message))
+			return false;
+		message = WithReloadHint(message);
+		return true;
+	}
+
 	private bool TryTarget(MatchTarget target, out string message)
 	{
 		EngineSettings.SyncHarborAvailability(state);
@@ -101,6 +124,7 @@ internal sealed class LobbySettingsCommands(LobbyState state, Func<Caller, bool>
 			HarborBalance = target == MatchTarget.Harbor ? state.Settings.HarborBalance : null,
 			Lootboxes = target.Rules == MatchRules.StreetBrawl ? null : state.Settings.Lootboxes,
 			BattleRoyale = null,
+			FreeForAll = null,
 		};
 		if (!state.TryConfigure(next, out message))
 			return false;

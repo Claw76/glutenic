@@ -60,6 +60,11 @@ description = "Verify Battle Royale crates, eliminations and the win in an isola
 depends = ["sdk"]
 run = "python3 -B scripts/test_battle_royale.py"
 
+[tasks.test-free-for-all]
+description = "Verify Free For All teams, damage, respawns, scores and the win in an isolated offline Deadworks server"
+depends = ["sdk"]
+run = "python3 -B scripts/test_free_for_all.py"
+
 [tasks.test-content]
 description = "Check custom content in isolated offline servers, built by glutenic-host and by the launcher"
 depends = ["build"]

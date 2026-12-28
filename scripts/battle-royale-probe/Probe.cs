@@ -72,7 +72,7 @@ public sealed partial class Plugin
 	private static bool Riding(CCitadelPlayerPawn pawn) => !pawn.IsOnGround
 		|| pawn.ModifierProp?.Modifiers.Any(m => m.IsValid && m.SubclassVData?.Name.Contains("riding_zipline") == true) == true;
 
-	private bool Out(int bot) => State.IsEliminated(BattleRoyalePolicy.PlayerKey(Players.FromSlot(_bots[bot])!.PlayerSteamId, _bots[bot]));
+	private bool Out(int bot) => State.IsEliminated(SoloTeams.PlayerKey(Players.FromSlot(_bots[bot])!.PlayerSteamId, _bots[bot]));
 
 	private IEnumerable<double> Script()
 	{
@@ -180,7 +180,7 @@ public sealed partial class Plugin
 			yield return 1;
 		var npcs = Entities.All.Where(e => e.IsValid && e.DesignerName.StartsWith("npc_")).GroupBy(e => e.DesignerName).ToDictionary(g => g.Key, g => g.Count());
 		Log($"MEASURE npcs {string.Join(", ", npcs.Select(n => $"{n.Value} {n.Key}"))}");
-		Require(!npcs.Keys.Any(BattleRoyalePolicy.IsObjective) && GameRules.GameState == EGameState.GameInProgress, "objectives are left");
+		Require(!npcs.Keys.Any(SoloTeams.IsObjective) && GameRules.GameState == EGameState.GameInProgress, "objectives are left");
 		Log("CASE no_objectives=ok");
 
 		Pawn(1).Kill(respawnImmediately: false);

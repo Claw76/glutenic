@@ -30,7 +30,7 @@ internal sealed class MatchStarter(LobbyState state)
 					controller.AssignedLane = LaneColor.Invalid;
 					ApplyHero(controller, member, hero);
 					controller.HudAnnounce(settings.Name.ToUpperInvariant(),
-						$"{state.TeamDisplayName(member.Team)} — {hero.ToDisplayName()}");
+						$"{(settings.EveryoneAlone ? "Everyone alone" : state.TeamDisplayName(member.Team))} — {hero.ToDisplayName()}");
 				}
 				else
 				{

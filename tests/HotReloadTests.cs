@@ -14,6 +14,7 @@ internal static class HotReloadTests
 		TestChosenHost();
 		TestLootboxes();
 		TestBattleRoyale();
+		TestFreeForAll();
 		TestControlWindow();
 		TestEmptyMatchWait();
 		TestValidity();
@@ -182,6 +183,16 @@ internal static class HotReloadTests
 		Assert(restored.Finished && restored.Winner?.Key == ana, "The restored match can still be won");
 	}
 
+	private static void TestFreeForAll()
+	{
+		var state = new LobbyState(new MatchSettings(MatchTarget.Midtown, FreeForAll: new(9)));
+		Assert(Reload(state).Settings == state.Settings, "Free For All survives");
+		var players = new List<FreeForAllPlayer> { new(1000, 5, "Ana", 3), new(0x8000000000000001UL, 6, "Bot") };
+		var session = new SavedSession { Match = { FreeForAll = new() { Players = players, OutcomeApplied = true } } };
+		var saved = HotReload.Decode(HotReload.Encode(session)).Match.FreeForAll!;
+		Assert(saved.OutcomeApplied && saved.Players.SequenceEqual(players), "Teams and scores survive");
+	}
+
 	private static void TestControlWindow()
 	{
 		// Reload in the middle of a stun. Protection must trigger at the same moment as without one.
@@ -238,7 +249,7 @@ internal static class HotReloadTests
 		// A snapshot from older code lacks new fields and may contain removed ones.
 		var old = HotReload.Decode("""{"Map":"dl_midtown","Removed":1,"Lobby":{"Map":"dl_midtown","Rules":1}}""");
 		Assert(old.Lobby.ChristmasBroker && old.Lobby.Members.Count == 0 && old.Lobby.Returning.Count == 0 && old.Match.Shop == null
-			&& !old.Lobby.BattleRoyale && old.Match.BattleRoyale == null && old.EmptyMatchDeadline == null, "Missing fields use defaults");
+			&& !old.Lobby.BattleRoyale && old.Match.BattleRoyale == null && old.Lobby.FreeForAll == null && old.Match.FreeForAll == null && old.EmptyMatchDeadline == null, "Missing fields use defaults");
 	}
 
 	private static SavedSession Session(LobbyState state) => new() { Lobby = state.Save() };

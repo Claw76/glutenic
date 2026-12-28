@@ -17,8 +17,10 @@ internal sealed class MatchRuntime : IDisposable
 	private MayhemSettings? _mayhemSettings;
 	private LootboxShop? _lootboxes;
 	private BattleRoyaleRuntime? _battleRoyale;
+	private FreeForAllRuntime? _freeForAll;
 	internal LootboxShop? Shop => _lootboxes;
 	internal BattleRoyaleRuntime? BattleRoyale => _battleRoyale;
+	internal FreeForAllRuntime? FreeForAll => _freeForAll;
 
 	public MatchRuntime(LobbyState lobby, ServerOptions options, SavedMatch? saved = null)
 	{
@@ -32,6 +34,7 @@ internal sealed class MatchRuntime : IDisposable
 		{
 			BindShop();
 			BindBattleRoyale(saved?.BattleRoyale);
+			BindFreeForAll(saved?.FreeForAll);
 		}
 		if (saved?.Draft is { } draft)
 			_draft?.Restore(draft);
@@ -49,6 +52,7 @@ internal sealed class MatchRuntime : IDisposable
 		CrowdControl = _guard?.Save(),
 		Shop = _lootboxes?.Save(),
 		BattleRoyale = _battleRoyale?.Save(),
+		FreeForAll = _freeForAll?.Save(),
 	};
 
 	/// <summary>Restarts the effects that unloading the old plugin switched off.</summary>
@@ -73,6 +77,13 @@ internal sealed class MatchRuntime : IDisposable
 		if (_battleRoyale == null && _target == MatchTarget.Midtown
 			&& _lobby.Settings.Target == _target && _lobby.Settings.BattleRoyale != null)
 			_battleRoyale = new BattleRoyaleRuntime(_lobby, saved);
+	}
+
+	private void BindFreeForAll(SavedFreeForAll? saved = null)
+	{
+		if (_freeForAll == null && _target == MatchTarget.Midtown
+			&& _lobby.Settings.Target == _target && _lobby.Settings.FreeForAll is { } settings)
+			_freeForAll = new FreeForAllRuntime(_lobby, settings, saved);
 	}
 
 	public void InitializeRules()
@@ -102,6 +113,7 @@ internal sealed class MatchRuntime : IDisposable
 		{
 			BindShop();
 			BindBattleRoyale();
+			BindFreeForAll();
 		}
 		_lootboxes?.OnGameStateChanged(newState);
 	}
@@ -110,6 +122,7 @@ internal sealed class MatchRuntime : IDisposable
 	{
 		_mayhem?.OnModifierEvent(evt);
 		_battleRoyale?.OnModifierEvent(evt);
+		_freeForAll?.OnModifierEvent(evt);
 	}
 
 	public void OnPawnHeroInitialized(CCitadelPlayerPawn pawn) => _mayhem?.OnPawnHeroInitialized(pawn);
@@ -121,6 +134,7 @@ internal sealed class MatchRuntime : IDisposable
 		_mayhem?.Tick();
 		_lootboxes?.Tick();
 		_battleRoyale?.Tick();
+		_freeForAll?.Tick();
 		if (_lobby.CcProtection && _lobby.Phase == LobbyPhase.InMatch && GameRules.IsValid
 			&& GameRules.GameState == EGameState.GameInProgress)
 			(_guard ??= new CrowdControl()).Tick();
@@ -133,6 +147,7 @@ internal sealed class MatchRuntime : IDisposable
 		_draft?.ForgetSlot(slot);
 		_lootboxes?.ForgetSlot(slot);
 		_guard?.Forget(slot);
+		_freeForAll?.ForgetSlot(slot);
 	}
 
 	public HookResult OnModifyCurrency(ModifyCurrencyEvent args) =>
@@ -147,6 +162,16 @@ internal sealed class MatchRuntime : IDisposable
 			caller.Reply("[Lootbox] Lootboxes mode is not active in this match.");
 		else
 			_lootboxes.HandleCommand(caller, args);
+	}
+
+	public void OnPlayerDeath(GameEvent evt) => _freeForAll?.OnPlayerDeath(evt);
+
+	public void ReplyFreeForAllScores(Caller caller)
+	{
+		if (_freeForAll == null)
+			caller.Reply("[FreeForAll] This match is not Free For All.");
+		else
+			_freeForAll.ReplyScores(caller);
 	}
 
 	public void Dispose()
@@ -198,4 +223,5 @@ internal sealed class SavedMatch
 	public Dictionary<int, SavedControl>? CrowdControl { get; set; }
 	public SavedShop? Shop { get; set; }
 	public SavedBattleRoyale? BattleRoyale { get; set; }
+	public SavedFreeForAll? FreeForAll { get; set; }
 }
