@@ -14,7 +14,7 @@ Made in [AI:W](https://0rwx.com/) collaboration: AI has read and write access to
 - **Host on Windows:** see [below](#host-on-windows). Not tested on a real Windows PC yet.
 - **Host on Linux or develop:** see [below](#host-on-linux).
 
-Compatibility pins live in [compat.json](compat.json): Deadlock build 6962, the Deadworks v0.6.9 release image digest, bootstrap v9, OpenTunnel commit and launcher version. The server and SDK use the same release image.
+Compatibility pins live in [compat.json](compat.json): Deadlock build 6965, the Deadworks v0.6.10 release image digest, bootstrap v9, OpenTunnel commit and launcher version. The server and SDK use the same release image.
 
 **Christmas Broker** defaults on. Admins can toggle it with the sidebar or `/christmas` before starting. Valve controls offers, stock and mode restrictions. Broker grants retain their native flags regardless of team variant.
 
@@ -24,7 +24,7 @@ You need a separate copy of Deadlock for the server, so that your own game stays
 
 1. Copy your `Deadlock` folder from Steam, about 40 GB, to a place outside your Steam library.
    Below, "the server folder" is the copy. It contains the `game` folder.
-2. Unpack [Deadworks v0.6.9](https://github.com/Deadworks-net/deadworks/releases/tag/v0.6.9)
+2. Unpack [Deadworks v0.6.10](https://github.com/Deadworks-net/deadworks/releases/tag/v0.6.10)
    into it. Use exactly this version.
 3. Unpack `glutenic-server-windows-x86_64.zip` into it.
 4. Install the [.NET 10 Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0).

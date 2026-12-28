@@ -66,7 +66,7 @@ internal static class SoloTeams
 	/// A bullet passes through its shooter only because it passes through the shooter's team, and the
 	/// engine knows no team above 4. Without this, players shoot themselves. The engine sends
 	/// OverrideShotParams for each new bullet, with a pointer to the bullet's settings. One of them is
-	/// an entity to ignore, which guns leave empty. The offsets are from build 6962;
+	/// an entity to ignore, which guns leave empty. The offsets are from build 6965;
 	/// scripts/test_battle_royale.py checks them.
 	/// </summary>
 	public static unsafe void IgnoreShooter(ModifierEvent evt)
