@@ -73,11 +73,11 @@ def main() -> int:
     if match is None or match.group(1) != compat["launcher_version"]:
         fail("launcher/Cargo.toml version must match compat.json launcher_version")
 
-    # Hosts do not have compat.json, so the README names the version itself.
+    # Hosts do not have compat.json, so the hosting guide names the version itself.
     version = compat["deadworks_version"]
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    if f"[Deadworks {version}](https://github.com/Deadworks-net/deadworks/releases/tag/{version})" not in readme:
-        fail("README.md must link the Deadworks release that compat.json pins")
+    hosting = (ROOT / "HOSTING.md").read_text(encoding="utf-8")
+    if f"[Deadworks {version}](https://github.com/Deadworks-net/deadworks/releases/tag/{version})" not in hosting:
+        fail("HOSTING.md must link the Deadworks release that compat.json pins")
 
     tracked = git("ls-files").stdout.splitlines()
     forbidden = (

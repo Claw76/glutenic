@@ -1554,8 +1554,21 @@ fn ghost_button(
         .child(text(label).font(body_font(12.0, 600.0)).color(p.accent))
 }
 
+/// The icon that `build.rs` puts into the executable.
+#[cfg(windows)]
+const ICON_RESOURCE: u16 = 1;
+
+/// Give the window its icon. Without one the launcher still works, so ignore a failure.
+fn set_icon() {
+    #[cfg(windows)]
+    rune::set_app_icon_resource(ICON_RESOURCE);
+    #[cfg(not(windows))]
+    let _ = rune::set_app_icon(include_bytes!("../icons/icon-256.png"));
+}
+
 /// Build and run the native window.
 pub fn run() {
+    set_icon();
     let spec = AppSpec::<State> {
         min_size: Some(WINDOW_MIN),
         scenes: SCENES,
