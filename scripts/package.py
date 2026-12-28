@@ -151,6 +151,7 @@ def collect(out: Path) -> None:
     contents = {
         "opentunnel.exe": OPENTUNNEL / "opentunnel.exe",
         "README.md": ROOT / "README.md",
+        "HOSTING.md": ROOT / "HOSTING.md",
         "LICENSE": ROOT / "LICENSE",
         "NOTICE.md": ROOT / "NOTICE.md",
         "THIRD-PARTY-NOTICES.txt": out / FILES["notices"],

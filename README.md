@@ -7,6 +7,10 @@ Custom Deadlock matches: Normal Match but Lootboxes, Street Brawl: Enhanced vs C
 
 **Play:** get the launcher from the releases page, paste the invite and click **Launch & Join**.
 
+**Host:** run your own server with the [hosting guide](HOSTING.md).
+
+**Develop:** see [DEVELOPMENT.md](DEVELOPMENT.md).
+
 
 ## License and Notices
 
