@@ -8,7 +8,7 @@ var GLUTENIC_TILE_ID = "Option_GlutenicReconnect";
             btn.AddClass("smallButton");
             btn.hittestchildren = false;
             btn.SetPanelEvent("onactivate", function () {
-                Msg("exec glutenic_reconnect.cfg");
+                $.Msg("exec glutenic_reconnect.cfg");
                 $.DispatchEvent("CitadelConCommand", "exec glutenic_reconnect.cfg");
             });
             var bg = $.CreatePanel("Panel", btn, "GLTN_CardBg");
@@ -36,8 +36,8 @@ var GLUTENIC_TILE_ID = "Option_GlutenicReconnect";
             var descLbl = $.CreatePanel("Label", descArea, "");
             descLbl.text = "Rejoin your last Glutenic server";
             descLbl.AddClass("playModeDesc");
-            Msg("injected Glutenic reconnect tile");
+            $.Msg("injected Glutenic reconnect tile");
         } catch (e) {
-            Msg("Glutenic reconnect tile error: ", String(e));
+            $.Msg("Glutenic reconnect tile error: ", String(e));
         }
     }

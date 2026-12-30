@@ -21,7 +21,6 @@ public sealed class ContentBuilder(GameFiles game, IReadOnlySet<string>? enabled
 	private readonly SortedDictionary<string, DataFile> _data = new(StringComparer.Ordinal);
 	private readonly SortedDictionary<string, byte[]> _files = new(StringComparer.Ordinal);
 	private readonly SortedDictionary<string, MapFile> _maps = new(StringComparer.Ordinal);
-	private BootstrapPin? _base;
 
 	/// <summary>Finished files by game path.</summary>
 	public IReadOnlyDictionary<string, byte[]> Files => _files;
@@ -37,14 +36,24 @@ public sealed class ContentBuilder(GameFiles game, IReadOnlySet<string>? enabled
 			throw new ContentException($"Two plugins provide {path}");
 	}
 
-	/// <summary>Give players the Deadworks client files, which server-driven UI needs.</summary>
-	/// <param name="sha256">Hash of the unpacked VPK.</param>
-	public void Bootstrap(int version, string sha256)
+	/// <summary>
+	/// Run a script in one of the game's layouts, such as <c>panorama/layout/hud_hideout.vxml_c</c>.
+	/// Players get the host's copy of the layout with the script added.
+	/// </summary>
+	/// <param name="script">A file from <see cref="File"/>, such as <c>panorama/scripts/my_mod.vjs_c</c>.</param>
+	public void LayoutScript(string layout, string script)
 	{
-		var pin = new BootstrapPin(version, sha256);
-		if (_base != null && _base != pin)
-			throw new ContentException("Two plugins need different Deadworks client files");
-		_base = pin;
+		if (!_files.ContainsKey(script) || !script.EndsWith(".vjs_c", StringComparison.Ordinal))
+			throw new ContentException($"{script} is not a script that was added");
+		try
+		{
+			// Layouts name the compiled file without its "_c".
+			File(layout, LayoutFile.AddScript(game.Read(layout), script[..^2]));
+		}
+		catch (ContentException ex)
+		{
+			throw new ContentException($"{layout}: {ex.Message}", ex);
+		}
 	}
 
 	/// <summary>
@@ -98,7 +107,7 @@ public sealed class ContentBuilder(GameFiles game, IReadOnlySet<string>? enabled
 		return new Recipe
 		{
 			Format = Recipe.CurrentFormat,
-			GameBuild = game.Build, Base = _base, Data = data,
+			GameBuild = game.Build, Data = data,
 			Maps = maps.Count == 0 ? null : maps,
 			Files = new(_files.ToDictionary(file => file.Key, file => new FileEntry(GameFiles.Hash(file.Value), file.Value.Length)),
 				StringComparer.Ordinal),

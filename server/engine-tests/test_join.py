@@ -12,6 +12,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from harness import LOCAL, ROOT, console, expect, hot_reload, load_compat, run_probe
@@ -64,8 +65,10 @@ def check_downloads(name: str, base: str) -> None:
     if list(json.loads(recipe).get("maps", {})) != ["dl_harbor"]:
         raise SystemExit("The recipe does not contain the enabled map")
     files = json.loads(recipe)["files"]
-    for path, file in files.items():
-        data = fetch(f"{base}/files/{file['sha256']}")
+    # There are hundreds of small files. The server answers at most 32 requests at once.
+    with ThreadPoolExecutor(8) as pool:
+        contents = list(pool.map(lambda file: fetch(f"{base}/files/{file['sha256']}"), files.values()))
+    for (path, file), data in zip(files.items(), contents, strict=True):
         if hashlib.sha256(data).hexdigest() != file["sha256"] or len(data) != file["size"]:
             raise SystemExit(f"{path} is damaged")
     try:
@@ -85,8 +88,10 @@ def check(name: str) -> None:
     print(f"PASS invite after {time.monotonic() - started:.0f} s")
     # What the launcher does with this invite, except for maps, installing and starting the game.
     pack = LOCAL / name / "launcher.vpk"
+    started = time.monotonic()
     launcher_test("builds_a_pack_from_a_real_server", pack, GLUTENIC_TEST_INVITE=invite[0])
-    print(f"PASS launcher built a pack of {pack.stat().st_size} bytes from the invite")
+    seconds = time.monotonic() - started
+    print(f"PASS launcher built a pack of {pack.stat().st_size} bytes from the invite in {seconds:.0f} s")
     base = f"https://g.{invite[1].replace('-', '').lower()}.opentunnel.xyz"
     check_downloads(name, base)
 

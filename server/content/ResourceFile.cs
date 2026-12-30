@@ -5,7 +5,9 @@ namespace Glutenic.Content;
 /// <summary>Swaps the data inside a compiled Source 2 file such as <c>abilities.vdata_c</c>.</summary>
 internal static class ResourceFile
 {
-	private const uint Data = 0x41544144; // "DATA"
+	public const uint Data = 0x41544144; // "DATA"
+	/// <summary>The panels of a Panorama layout, as KV3.</summary>
+	public const uint Layout = 0x6F43614C; // "LaCo"
 	private const uint EditInfo = 0x49434C46; // "FLCI", describes the old data
 
 	private static List<(uint Kind, byte[] Bytes)> Blocks(ReadOnlySpan<byte> file)
@@ -30,11 +32,11 @@ internal static class ResourceFile
 		}
 	}
 
-	public static byte[] GetData(ReadOnlySpan<byte> file) =>
-		Blocks(file).FirstOrDefault(block => block.Kind == Data).Bytes
-		?? throw new ContentException("Compiled file has no DATA block");
+	public static byte[] GetData(ReadOnlySpan<byte> file, uint kind = Data) =>
+		Blocks(file).FirstOrDefault(block => block.Kind == kind).Bytes
+		?? throw new ContentException($"Compiled file has no {(kind == Data ? "DATA" : "LaCo")} block");
 
-	public static byte[] ReplaceData(ReadOnlySpan<byte> file, byte[] data)
+	public static byte[] ReplaceData(ReadOnlySpan<byte> file, byte[] data, uint kind = Data)
 	{
 		var blocks = Blocks(file).Where(block => block.Kind != EditInfo).ToList();
 		int position = 16 + 12 * blocks.Count;
@@ -42,7 +44,7 @@ internal static class ResourceFile
 		using var body = new MemoryStream();
 		for (int i = 0; i < blocks.Count; i++)
 		{
-			var bytes = blocks[i].Kind == Data ? data : blocks[i].Bytes;
+			var bytes = blocks[i].Kind == kind ? data : blocks[i].Bytes;
 			int start = (position + (int)body.Length + 15) & ~15;
 			body.Write(new byte[start - position - body.Length]);
 			body.Write(bytes);

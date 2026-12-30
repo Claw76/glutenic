@@ -46,8 +46,8 @@ def main() -> int:
         "deadlock_build",
         "deadworks_version",
         "deadworks_image",
-        "bootstrap_version",
-        "bootstrap_sha256",
+        "deadworks_commit",
+        "s2tool_image",
         "opentunnel_commit",
         "launcher_version",
     }
@@ -59,10 +59,11 @@ def main() -> int:
         str(compat["deadworks_image"]),
     ):
         fail("deadworks_image must be pinned by sha256 digest")
-    if not re.fullmatch(r"[0-9a-f]{64}", str(compat["bootstrap_sha256"])):
-        fail("bootstrap_sha256 must be a lowercase SHA-256")
-    if not re.fullmatch(r"[0-9a-f]{40}", str(compat["opentunnel_commit"])):
-        fail("opentunnel_commit must be a full commit hash")
+    if not re.fullmatch(r"ghcr\.io/fathonyfath/s2tool@sha256:[0-9a-f]{64}", str(compat["s2tool_image"])):
+        fail("s2tool_image must be pinned by sha256 digest")
+    for name in ("deadworks_commit", "opentunnel_commit"):
+        if not re.fullmatch(r"[0-9a-f]{40}", str(compat[name])):
+            fail(f"{name} must be a full commit hash")
 
     host = (ROOT / "scripts/host").read_text(encoding="utf-8")
     if "scripts/compat.py deadworks_image" not in host:

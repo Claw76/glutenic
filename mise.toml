@@ -10,7 +10,7 @@ description = "Link the installed Deadlock into .local/game"
 run = "python3 scripts/game.py"
 
 [tasks.client-files]
-description = "Patch the pinned Deadworks client scripts that the plugin embeds"
+description = "Compile and patch the pinned Deadworks client files that the plugin embeds"
 run = "python3 scripts/client_files.py"
 
 [tasks.opentunnel]

@@ -41,7 +41,7 @@ public sealed partial record Recipe
 
 	public required int Format { get; init; }
 	public required int GameBuild { get; init; }
-	/// <summary>The Deadworks client files that <see cref="Files"/> are added to.</summary>
+	/// <summary>The Deadworks client files that <see cref="Files"/> are added to. Only older servers used this.</summary>
 	public BootstrapPin? Base { get; init; }
 	/// <summary>Finished files by game path. The server offers each one under its hash.</summary>
 	public required SortedDictionary<string, FileEntry> Files { get; init; }

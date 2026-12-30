@@ -28,7 +28,10 @@ resulting work. You do not have to provide the source code of Valve's software.
 Used from others:
 
 - [Deadworks](https://github.com/Deadworks-net/deadworks): [MIT](third_party/deadworks/LICENSE).
-  Its client scripts `dw_bootstrap.js` and `dw_addon.js` are GPL-3.0.
+  Its client scripts `dw_bootstrap.js` and `dw_addon.js` are GPL-3.0. The server plugin contains
+  its compiled client scripts and images. Their source is `client-bootstrap` in the Deadworks
+  repository, at the `deadworks_commit` in [compat.json](compat.json). `mise run client-files`
+  compiles them.
 - [OpenTunnel](https://github.com/anomalyco/opentunnel): [MIT](third_party/opentunnel/LICENSE).
 - [ZstdSharp](https://github.com/oleg-st/ZstdSharp): [MIT](third_party/zstdsharp/LICENSE),
   ported from Zstandard ([BSD](third_party/zstdsharp/LICENSE-zstd)).

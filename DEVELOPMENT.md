@@ -3,7 +3,9 @@
 Set up a Linux server first, as described in [HOSTING.md](HOSTING.md#host-on-linux). Run
 `mise run check` before every commit.
 
-Compatibility pins live in [compat.json](compat.json): Deadlock build 6965, the Deadworks v0.6.11 release image digest, bootstrap v9, OpenTunnel commit and launcher version. The server and SDK use the same release image.
+Compatibility pins live in [compat.json](compat.json): Deadlock build 6965, the Deadworks v0.6.11 release image digest, the Deadworks commit and compiler image for the client files, OpenTunnel commit and launcher version. The server and SDK use the same release image.
+
+The build compiles the Deadworks client scripts and images itself with Podman, in [client_files.py](scripts/client_files.py). The first build downloads a 2 GB image with Valve's ResourceCompiler ([s2tool](https://github.com/fathonyfath/s2tool)); later builds reuse `.local/client-build`. When you raise `deadworks_version`, set `deadworks_commit` to the commit of that release and review the script hooks. The build fails if a hook no longer fits.
 
 ## Folders
 

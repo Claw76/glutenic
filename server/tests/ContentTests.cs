@@ -23,6 +23,7 @@ static class ContentTests
 		VpkRoundTrips();
 		ScalesBonuses();
 		CorruptedItems();
+		LayoutScripts();
 		ClientFiles();
 		HostUsesStartedMaps();
 		Console.WriteLine("Content tests passed.");
@@ -143,11 +144,9 @@ static class ContentTests
 			Fails(() => Recipe.FromJson(json.Replace(Abilities, JsonEncodedText.Encode(file).ToString())).Apply(game), "may not change");
 
 		content.File("panorama/scripts/a.vjs_c", [1, 2]);
-		content.Bootstrap(9, "00");
 		var files = Recipe.FromJson(content.Build().ToJson());
-		Check(files.Files["panorama/scripts/a.vjs_c"].Size == 2 && files.Base?.Version == 9, "files and base");
+		Check(files.Files["panorama/scripts/a.vjs_c"].Size == 2, "files");
 		Fails(() => content.File("panorama/scripts/a.vjs_c", []), "Two plugins");
-		Fails(() => content.Bootstrap(10, "00"), "different Deadworks");
 		var map = new MapFile("1", "https://gamebanana.com/dl/12", "00", 9, "00", 8);
 		content.Map("dl_test", map);
 		Check(!content.Build().ToJson().Contains("\"maps\""), "maps are off by default");
@@ -231,18 +230,59 @@ static class ContentTests
 		Check(tiers.SequenceEqual(["-480", "0"]), "tier 5 penalties");
 	}
 
+	private const string Hideout = "panorama/layout/hud_hideout.vxml_c";
+	private const string PlayPage = "panorama/layout/citadel_db_page_play.vxml_c";
+
+	/// <summary>A layout has the same container as a data file, but another block name.</summary>
+	private static byte[] Layout(string root = """{"eType":"ROOT","vecChildren":[{"eType":"STYLES"}]}""") =>
+		Rename(Compile(Abilities, "{\"m_AST\":{\"m_pRoot\":" + root + "}}"), "DATA", "LaCo");
+
+	private static byte[] Rename(byte[] file, string from, string to)
+	{
+		var renamed = file.ToArray();
+		Encoding.ASCII.GetBytes(to).CopyTo(renamed, file.AsSpan().IndexOf(Encoding.ASCII.GetBytes(from)));
+		return renamed;
+	}
+
+	private static void LayoutScripts()
+	{
+		const string script = "panorama/scripts/a.vjs_c";
+		ContentBuilder With(byte[] layout)
+		{
+			var content = new ContentBuilder(Game((Hideout, layout)));
+			content.File(script, [1]);
+			return content;
+		}
+		var content = With(Layout());
+		content.LayoutScript(Hideout, script);
+		var changed = Rename(content.Files[Hideout], "LaCo", "DATA");
+		var children = new ContentBuilder(new GameFiles(1, _ => changed)).Data(Abilities).Root["m_AST"]!["m_pRoot"]!["vecChildren"]!.Items;
+		Check(children.Select(child => child["eType"]!.Text).SequenceEqual(["SCRIPTS", "STYLES"]), "scripts come first");
+		var include = children[0]["child"]!;
+		Check(include["eType"]!.Text == "INCLUDE" && include["child"]!["eType"]!.Text == "REFERENCE_COMPILED"
+			&& include["child"]!["name"]!.Text == "panorama/scripts/a.vjs", "script include");
+
+		Fails(() => content.LayoutScript(Hideout, script), "Two plugins");
+		Fails(() => content.LayoutScript(Hideout, "panorama/scripts/b.vjs_c"), "not a script that was added");
+		Fails(() => With(changed).LayoutScript(Hideout, script), "no LaCo block");
+		Fails(() => With(content.Files[Hideout]).LayoutScript(Hideout, script), "already has scripts");
+		Fails(() => With(Layout("""{"eType":"ROOT"}""")).LayoutScript(Hideout, script), "Unknown layout structure");
+	}
+
 	private static void ClientFiles()
 	{
 		ContentBuilder Client(string? maps)
 		{
-			var builder = new ContentBuilder(new GameFiles(1, _ => Empty), MapSetting.Parse(maps));
+			var builder = new ContentBuilder(new GameFiles(1, _ => Layout()), MapSetting.Parse(maps));
 			new ClientContent().Define(builder);
 			return builder;
 		}
 		var content = Client(null);
-		Check(content.Files.Keys.SequenceEqual(["panorama/scripts/dw_bootstrap.vjs_c", "panorama/scripts/dw_serverbrowser.vjs_c"]),
-			"embedded client files");
-		Check(content.Build().Base?.Version > 0, "bootstrap pin");
+		string[] needed = [Hideout, PlayPage, .. new[] { "dw_addon", "dw_bootstrap", "dw_serverbrowser" }.Select(name => $"panorama/scripts/{name}.vjs_c")];
+		Check(needed.All(content.Files.ContainsKey), "scripts and layouts");
+		Check(content.Files.Keys.Except(needed).All(name => name.StartsWith("panorama/images/")) && content.Files.Count > needed.Length,
+			"only images besides them");
+		Check(content.Build().Base == null, "players download nothing from Deadworks");
 		Check(content.Build().Maps == null, "Harbor is off by default");
 		Check(Client("dl_harbor").Build().Maps!.Single() is { Key: "dl_harbor" } harbor
 			&& harbor.Value.Url.EndsWith("/1865267"), "map download");
@@ -263,6 +303,8 @@ static class ContentTests
 				[Abilities] = Compile(Abilities, """{"upgrade_test":{}}"""),
 				[Generic] = Compile(Generic, """{"m_vecCorruptedPenaltyDefs":[]}"""),
 				[Heroes] = Compile(Heroes, """{"hero_base":{"m_mapItemDraftBucketing":{}}}"""),
+				[Hideout] = Layout(),
+				[PlayPage] = Layout(),
 			}));
 
 			(int Code, string Error) Host(string action, string option, string folder, string? maps)

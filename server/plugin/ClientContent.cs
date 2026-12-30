@@ -3,9 +3,9 @@ using System.Text.Json;
 using Glutenic.Content;
 
 /// <summary>
-/// Our lobby and shop scripts for players, and the maps a host can enable. scripts/client_files.py
-/// makes the scripts from the pinned Deadworks ones, and the project embeds them, so hosts do not
-/// need the build tools.
+/// The Deadworks client files with our lobby and shop scripts, and the maps a host can enable.
+/// scripts/client_files.py compiles the files, and the project embeds them, so hosts do not need
+/// the build tools.
 /// </summary>
 public sealed class ClientContent : IContentDefinition
 {
@@ -16,8 +16,6 @@ public sealed class ClientContent : IContentDefinition
 		using (var compat = JsonDocument.Parse(stream))
 		{
 			var pins = compat.RootElement;
-			content.Bootstrap(pins.GetProperty("bootstrap_version").GetInt32(),
-				pins.GetProperty("bootstrap_sha256").GetString()!);
 			foreach (var map in pins.GetProperty("maps").EnumerateObject())
 			{
 				string Text(string name) => map.Value.GetProperty(name).GetString()!;
@@ -38,5 +36,8 @@ public sealed class ClientContent : IContentDefinition
 			stream.ReadExactly(data);
 			content.File(name["client/".Length..].Replace('\\', '/'), data);
 		}
+		// Deadworks ships changed copies of these two layouts. They are Valve's, so we change the host's own.
+		content.LayoutScript("panorama/layout/hud_hideout.vxml_c", "panorama/scripts/dw_bootstrap.vjs_c");
+		content.LayoutScript("panorama/layout/citadel_db_page_play.vxml_c", "panorama/scripts/dw_serverbrowser.vjs_c");
 	}
 }
