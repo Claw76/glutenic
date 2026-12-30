@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="../../../.local/sdk/*.dll" Private="false" />
+    <Compile Include="../../plugin/Modes/TotalMayhem/MayhemPolicy.cs" />
+    <Compile Include="../../plugin/Modes/TotalMayhem/TotalMayhem.cs" />
+    <Compile Include="../../plugin/Match/SoloTeams.cs" />
+    <Compile Include="../../plugin/Match/CrowdControl.cs" />
+    <Compile Include="../../plugin/Match/MatchEngine.cs" />
+    <Compile Include="../../plugin/Match/MatchSettings.cs" />
+    <Compile Include="../../plugin/Lobby/LobbyLifecycle.cs" />
+  </ItemGroup>
+</Project>

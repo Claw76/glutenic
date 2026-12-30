@@ -222,9 +222,9 @@ pub fn remove_old() {
 mod tests {
     use super::*;
 
-    const LIST: &[u8] = include_bytes!("../../tests/fixtures/release/release.json");
-    const SIGNATURE: &[u8] = include_bytes!("../../tests/fixtures/release/release.json.minisig2");
-    const KEY: &str = include_str!("../../tests/fixtures/release/key.txt");
+    const LIST: &[u8] = include_bytes!("../tests/fixtures/release/release.json");
+    const SIGNATURE: &[u8] = include_bytes!("../tests/fixtures/release/release.json.minisig2");
+    const KEY: &str = include_str!("../tests/fixtures/release/key.txt");
     /// A valid key that did not sign the fixture.
     const OTHER_KEY: &str = "U0yV+0ypAWtC363ymalolx9LPI1YqHrziDHJNNaMG/68uZ42C9Ui71EP";
 

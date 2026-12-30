@@ -450,8 +450,8 @@ mod tests {
     use super::*;
     use std::cell::RefCell;
 
-    const SOURCE: &[u8] = include_bytes!("../../tests/fixtures/recipe/source.vdata_c");
-    const DATA: &str = include_str!("../../tests/fixtures/recipe/recipe.json");
+    const SOURCE: &[u8] = include_bytes!("../../shared/fixtures/recipe/source.vdata_c");
+    const DATA: &str = include_str!("../../shared/fixtures/recipe/recipe.json");
     const ABILITIES: &str = "scripts/abilities.vdata_c";
     const SCRIPT: &str = "panorama/scripts/a.vjs_c";
 
@@ -634,7 +634,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "scripts/test_content.py runs it with content from glutenic-host"]
+    #[ignore = "server/engine-tests/test_content.py runs it with content from glutenic-host"]
     fn builds_a_pack_from_host_output() {
         let folder = PathBuf::from(std::env::var_os("GLUTENIC_TEST_CONTENT").unwrap());
         let recipe = fs::read(folder.join("glutenic-recipe.json")).unwrap();
@@ -652,7 +652,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "scripts/test_join.py runs it with the invite of a real server"]
+    #[ignore = "server/engine-tests/test_join.py runs it with the invite of a real server"]
     fn builds_a_pack_from_a_real_server() {
         let invite = std::env::var("GLUTENIC_TEST_INVITE").unwrap();
         let id = ServerId::parse(&invite).unwrap();

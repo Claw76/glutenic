@@ -1,4 +1,4 @@
-//! Invite codes: `GLTN-XXXX-XXXX-XXXX-X`. The C# version is `src/Invite.cs`.
+//! Invite codes: `GLTN-XXXX-XXXX-XXXX-X`. The C# version is `server/plugin/Join/Invite.cs`.
 
 use thiserror::Error;
 
@@ -102,7 +102,7 @@ mod tests {
 
     #[test]
     fn codes_match_the_shared_examples() {
-        let examples = include_str!("../../tests/fixtures/invite.tsv");
+        let examples = include_str!("../../shared/fixtures/invite.tsv");
         let mut count = 0;
         for line in examples.lines().filter(|line| !line.starts_with('#')) {
             let (id, code) = line.split_once('\t').unwrap();

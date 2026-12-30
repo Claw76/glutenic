@@ -89,15 +89,17 @@ def main() -> int:
         ".ruff_cache/",
         "libsteam_api",
         "/launcher/sdr/",
-        "/src/Sdr",
+        "/Sdr",
     )
     leaked = [path for path in tracked if any(part in f"/{path}" for part in forbidden)]
     if leaked:
         fail(f"generated, local or private files are tracked: {', '.join(leaked[:5])}")
 
-    for path in sorted((ROOT / "scripts").glob("*.py")) + sorted(
-        (ROOT / "src").glob("*.cs")
-    ):
+    for path in [
+        *sorted((ROOT / "scripts").rglob("*.py")),
+        *sorted((ROOT / "server/engine-tests").glob("*.py")),
+        *sorted((ROOT / "server/plugin").rglob("*.cs")),
+    ]:
         if path.name == "check_repo.py":
             continue
         text = path.read_text(encoding="utf-8")

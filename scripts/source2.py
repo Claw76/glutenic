@@ -1,4 +1,4 @@
-"""Read VPK v2 files. Game data is handled in content/."""
+"""Read VPK v2 files. Game data is handled in server/content/."""
 
 from __future__ import annotations
 

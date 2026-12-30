@@ -19,13 +19,13 @@ run = "bash scripts/build_opentunnel.sh"
 
 [tasks.build]
 depends = ["sdk", "client-files"]
-run = "dotnet build src/StreetBrawl.csproj -c Release && dotnet build host -c Release"
+run = "dotnet build server/plugin/StreetBrawl.csproj -c Release && dotnet build server/host -c Release"
 
 [tasks.host-windows]
 description = "Build glutenic-host.exe as in a release"
-# Both write to host/obj.
+# Both write to server/host/obj.
 wait_for = ["build"]
-run = "rm -rf host/bin/publish && dotnet publish host -c Release -r win-x64 -p:DebugType=none -o host/bin/publish"
+run = "rm -rf server/host/bin/publish && dotnet publish server/host -c Release -r win-x64 -p:DebugType=none -o server/host/bin/publish"
 
 [tasks.package]
 description = "Build everything that a release contains into dist/ (unsigned)"
@@ -39,52 +39,52 @@ run = "bash scripts/release_keys.sh"
 
 [tasks.test]
 depends = ["build"]
-run = "dotnet run --project tests -c Release"
+run = "dotnet run --project server/tests -c Release"
 
 [tasks.test-mode-switch]
 description = "Exercise Brawl / Normal / Brawl in an isolated offline Deadworks server"
 depends = ["sdk"]
-run = "python3 -B scripts/test_mode_switch.py"
+run = "python3 -B server/engine-tests/test_mode_switch.py"
 
 [tasks.test-mayhem]
 description = "Verify Total Mayhem timers in an isolated offline Deadworks server"
 depends = ["sdk"]
-run = "python3 -B scripts/test_mayhem.py"
+run = "python3 -B server/engine-tests/test_mayhem.py"
 
 [tasks.test-lootboxes]
 description = "Exercise Lootbox purchase, resale and undo interception in an isolated offline Deadworks server"
 depends = ["sdk"]
-run = "python3 -B scripts/test_lootboxes.py"
+run = "python3 -B server/engine-tests/test_lootboxes.py"
 
 [tasks.test-battle-royale]
 description = "Verify Battle Royale crates, eliminations and the win in an isolated offline Deadworks server"
 depends = ["sdk"]
-run = "python3 -B scripts/test_battle_royale.py"
+run = "python3 -B server/engine-tests/test_battle_royale.py"
 
 [tasks.test-free-for-all]
 description = "Verify Free For All teams, damage, respawns, scores and the win in an isolated offline Deadworks server"
 depends = ["sdk"]
-run = "python3 -B scripts/test_free_for_all.py"
+run = "python3 -B server/engine-tests/test_free_for_all.py"
 
 [tasks.test-content]
 description = "Check custom content in isolated offline servers, built by glutenic-host and by the launcher"
 depends = ["build"]
-run = "python3 -B scripts/test_content.py"
+run = "python3 -B server/engine-tests/test_content.py"
 
 [tasks.test-join]
 description = "Online: serve content through a real, temporary OpenTunnel address and build the launcher's pack from it"
 depends = ["build"]
-run = "python3 -B scripts/test_join.py"
+run = "python3 -B server/engine-tests/test_join.py"
 
 [tasks.test-hot-reload]
 description = "Hot-reload running bot matches in isolated offline Deadworks servers"
 depends = ["sdk"]
-run = "python3 -B scripts/test_reload_state.py"
+run = "python3 -B server/engine-tests/test_reload_state.py"
 
 [tasks.test-empty-match]
 description = "Check in isolated offline servers how long a match waits for its last player"
 depends = ["sdk"]
-run = "python3 -B scripts/test_empty_match.py"
+run = "python3 -B server/engine-tests/test_empty_match.py"
 
 [tasks.stage-harbor]
 description = "Verify, extract (without running installers) and stage pinned dl_harbor.vpk"
@@ -92,7 +92,7 @@ run = "python3 scripts/stage_harbor.py"
 
 [tasks.test-scripts]
 description = "Run the unit tests of the Python scripts"
-run = "python3 -B tests/test_status.py && python3 -B tests/test_game.py && python3 -B tests/test_hot_reload.py && python3 -B tests/test_stage_harbor.py && python3 -B tests/test_check_updates.py && python3 -B tests/test_release_keys.py && python3 -B tests/test_check_repo.py"
+run = "python3 -B scripts/tests/test_status.py && python3 -B scripts/tests/test_game.py && python3 -B scripts/tests/test_hot_reload.py && python3 -B scripts/tests/test_stage_harbor.py && python3 -B scripts/tests/test_check_updates.py && python3 -B scripts/tests/test_release_keys.py && python3 -B scripts/tests/test_check_repo.py"
 
 [tasks.check-updates]
 description = "Online: compare the pins with the public Deadlock build and Deadworks release"
@@ -122,7 +122,7 @@ run = "python3 -B scripts/build_icons.py"
 
 [tasks.lint-py]
 description = "Lint Python scripts and tests"
-run = "uvx ruff@0.17.8 check scripts tests"
+run = "uvx ruff@0.17.8 check scripts server/engine-tests"
 
 [tasks.check-repo]
 description = "Check compatibility pins, tracked hygiene and unsafe config invariants"
@@ -131,7 +131,7 @@ run = "python3 scripts/check_repo.py && bash -n scripts/host && git diff --check
 [tasks.check-client]
 description = "Exercise the patched client scripts in Node"
 depends = ["client-files"]
-run = "PYTHONDONTWRITEBYTECODE=1 python3 tests/check_bootstrap.py"
+run = "PYTHONDONTWRITEBYTECODE=1 python3 scripts/tests/check_bootstrap.py"
 
 [tasks.check]
 description = "Run all C#, Rust, Python, client and repository checks"

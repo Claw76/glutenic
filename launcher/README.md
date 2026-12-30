@@ -126,8 +126,8 @@ runs the full install/patch/launch flow without touching the real game.
 
 `src/server.rs` downloads and caches a server's content, `src/recipe.rs` checks and applies the
 recipe, and `src/kv3.rs`, `src/resource.rs` and `src/vpk.rs` read and
-write Valve's formats. The C# versions are in `content/`; both must reach the hashes in
-`tests/fixtures/recipe`. `mise run test-content` starts the game's server with a pack built here,
+write Valve's formats. The C# versions are in `server/content/`; both must reach the hashes in
+`shared/fixtures/recipe`. `mise run test-content` starts the game's server with a pack built here,
 and `mise run test-join` builds one from a real invite.
 
 ## Notes and caveats

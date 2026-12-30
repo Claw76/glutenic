@@ -1,4 +1,4 @@
-//! Reads files from a VPK v2 and writes self-contained ones. The C# version is `content/Vpk.cs`.
+//! Reads files from a VPK v2 and writes self-contained ones. The C# version is `server/content/Vpk.cs`.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
