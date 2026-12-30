@@ -1,5 +1,5 @@
 //! Swaps the data inside a compiled Source 2 file such as `abilities.vdata_c`.
-//! The C# version is `content/ResourceFile.cs`.
+//! The C# version is `server/content/ResourceFile.cs`.
 
 use crate::recipe::ContentError;
 

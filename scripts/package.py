@@ -149,7 +149,7 @@ def collect(out: Path) -> None:
         raise SystemExit("The Windows launcher needs VCRUNTIME140.dll; see launcher/.cargo/config.toml")
     (out / FILES["notices"]).write_text(notices(), encoding="utf-8")
 
-    plugins = ROOT / "src/bin/Release/net10.0"
+    plugins = ROOT / "server/plugin/bin/Release/net10.0"
     contents = {
         "opentunnel.exe": OPENTUNNEL / "opentunnel.exe",
         "README.md": ROOT / "README.md",
@@ -157,11 +157,11 @@ def collect(out: Path) -> None:
         "LICENSE": ROOT / "LICENSE",
         "NOTICE.md": ROOT / "NOTICE.md",
         "THIRD-PARTY-NOTICES.txt": out / FILES["notices"],
-        "game/bin/win64/configs/deadworks.jsonc": ROOT / "server/deadworks.jsonc",
+        "game/bin/win64/configs/deadworks.jsonc": ROOT / "server/config/deadworks.jsonc",
     }
     for name in ("StreetBrawl.dll", "Glutenic.Content.dll", "ZstdSharp.dll"):
         contents[f"game/bin/win64/managed/plugins/{name}"] = plugins / name
-    host = ROOT / "host/bin/publish"
+    host = ROOT / "server/host/bin/publish"
     contents |= {path.relative_to(host).as_posix(): path for path in host.rglob("*") if path.is_file()}
     with zipfile.ZipFile(out / FILES["server-windows-x86_64"], "w", zipfile.ZIP_DEFLATED) as archive:
         for name, path in sorted(contents.items()):

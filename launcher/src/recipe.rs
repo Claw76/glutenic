@@ -1,6 +1,6 @@
 //! A server's changes to Valve's data files, applied to the player's own copy.
 //!
-//! The C# version is `content/Recipe.cs`. A recipe comes from a
+//! The C# version is `server/content/Recipe.cs`. A recipe comes from a
 //! stranger's server, so everything here is limited in size and checked against hashes.
 
 use std::collections::BTreeMap;
@@ -608,8 +608,8 @@ fn create(value: &Json) -> Option<Node> {
 mod tests {
     use super::*;
 
-    const RECIPE: &str = include_str!("../../tests/fixtures/recipe/recipe.json");
-    const SOURCE: &[u8] = include_bytes!("../../tests/fixtures/recipe/source.vdata_c");
+    const RECIPE: &str = include_str!("../../shared/fixtures/recipe/recipe.json");
+    const SOURCE: &[u8] = include_bytes!("../../shared/fixtures/recipe/source.vdata_c");
     const ABILITIES: &str = "scripts/abilities.vdata_c";
 
     fn apply(json: &str) -> Result<Vec<u8>> {

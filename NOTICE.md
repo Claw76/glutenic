@@ -22,13 +22,16 @@ resulting work. You do not have to provide the source code of Valve's software.
 
 | Part | License |
 | --- | --- |
-| JavaScript in [client_files.py](scripts/client_files.py) and [lootbox_shop.js](scripts/lootbox_shop.js), which becomes part of the Deadworks client scripts, and the scripts built from them | [GPL-3.0](third_party/deadworks/client-bootstrap-LICENSE.txt) |
+| JavaScript in [server/plugin](server/plugin) (`*.js`) and the code that [client_files.py](scripts/client_files.py) inserts, which becomes part of the Deadworks client scripts, and the scripts built from them | [GPL-3.0](third_party/deadworks/client-bootstrap-LICENSE.txt) |
 | Patches in [third_party/opentunnel](third_party/opentunnel) | [MIT](third_party/opentunnel/LICENSE) |
 
 Used from others:
 
 - [Deadworks](https://github.com/Deadworks-net/deadworks): [MIT](third_party/deadworks/LICENSE).
-  Its client scripts `dw_bootstrap.js` and `dw_addon.js` are GPL-3.0.
+  Its client scripts `dw_bootstrap.js` and `dw_addon.js` are GPL-3.0. The server plugin contains
+  its compiled client scripts and images. Their source is `client-bootstrap` in the Deadworks
+  repository, at the `deadworks_commit` in [compat.json](compat.json). `mise run client-files`
+  compiles them.
 - [OpenTunnel](https://github.com/anomalyco/opentunnel): [MIT](third_party/opentunnel/LICENSE).
 - [ZstdSharp](https://github.com/oleg-st/ZstdSharp): [MIT](third_party/zstdsharp/LICENSE),
   ported from Zstandard ([BSD](third_party/zstdsharp/LICENSE-zstd)).

@@ -13,7 +13,8 @@ concurrency:
 
 jobs:
   linux:
-    runs-on: ubuntu-24.04
+    # LINUX_RUNNER is a repository variable for when GitHub's own runners are not available.
+    runs-on: ${{ github.event_name == 'pull_request' && vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -27,8 +28,20 @@ jobs:
         with:
           workspaces: launcher
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # The compiled Deadworks client files. Without them, the build pulls a 2 GB compiler image.
+      # Only main writes this cache.
+      - id: client-build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .local/client-build
+          key: client-build-${{ hashFiles('compat.json', 'scripts/client_files.py') }}
       - run: mise run check
       - run: mise x cargo-deny@0.22.3 -- cargo-deny --manifest-path launcher/Cargo.toml check
+      - if: github.ref == 'refs/heads/main' && steps.client-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .local/client-build
+          key: client-build-${{ hashFiles('compat.json', 'scripts/client_files.py') }}
 
   windows:
     runs-on: windows-2025

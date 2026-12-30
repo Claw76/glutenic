@@ -1,4 +1,4 @@
-//! Binary KV3 v5, the format inside `*.vdata_c`. The C# version is `content/Kv3.cs`; both must
+//! Binary KV3 v5, the format inside `*.vdata_c`. The C# version is `server/content/Kv3.cs`; both must
 //! write the same uncompressed bytes, because recipes contain their hash.
 
 use std::collections::HashMap;
@@ -533,7 +533,7 @@ impl<'a> Writer<'a> {
 mod tests {
     use super::*;
 
-    const SOURCE: &[u8] = include_bytes!("../../tests/fixtures/recipe/source.vdata_c");
+    const SOURCE: &[u8] = include_bytes!("../../shared/fixtures/recipe/source.vdata_c");
 
     #[test]
     fn a_file_round_trips() {

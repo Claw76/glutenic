@@ -21,19 +21,19 @@ case "$1" in
       { echo "Deploy blocked: use mise run hot-reload to update the plugin during a match." >&2; exit 1; }
     mkdir -p "$root/plugins"
     for dll in ZstdSharp Glutenic.Content StreetBrawl; do
-      cp "src/bin/Release/net10.0/$dll.dll" "$root/plugins/.staged"
+      cp "server/plugin/bin/Release/net10.0/$dll.dll" "$root/plugins/.staged"
       mv "$root/plugins/.staged" "$root/plugins/$dll.dll"
     done
     ;;
   content)
     # Build item data from the plugins in a folder: scripts/host content <plugins> <output>
     # GLUTENIC_MAPS=dl_harbor adds the optional map, which every player must then download at some point.
-    dotnet host/bin/Release/net10.0/glutenic-host.dll build \
+    dotnet server/host/bin/Release/net10.0/glutenic-host.dll build \
       --game "$root/game/game/citadel" --plugins "$2" --sdk "$root/sdk" --out "$3"
     ;;
   approve)
     # Allow a new plugin build on the running server: scripts/host approve <plugins> <started content>
-    dotnet host/bin/Release/net10.0/glutenic-host.dll approve \
+    dotnet server/host/bin/Release/net10.0/glutenic-host.dll approve \
       --game "$root/game/game/citadel" --plugins "$2" --sdk "$root/sdk" --started "$3"
     ;;
   join)
@@ -86,7 +86,7 @@ case "$1" in
   launch)
     steam=$(python3 scripts/game.py check)
     mkdir -p "$root"/{steam/home,data/home,data/wineprefix,configs,logs,maps}
-    cp server/* "$root/configs/"
+    cp server/config/* "$root/configs/"
 
     [[ -f $root/opentunnel/opentunnel.exe ]] || { echo "Run mise run opentunnel first" >&2; exit 1; }
     [[ -s $root/content/pak01_dir.vpk ]] || { echo "Start the server with scripts/host start" >&2; exit 1; }

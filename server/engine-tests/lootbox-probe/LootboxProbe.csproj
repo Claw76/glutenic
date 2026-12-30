@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="../../../.local/sdk/*.dll" Private="false" />
+    <Compile Include="../../plugin/Match/MatchEngine.cs" />
+    <Compile Include="../../plugin/Match/MatchSettings.cs" />
+    <Compile Include="../../plugin/Lobby/LobbyLifecycle.cs" />
+    <Compile Include="../../plugin/Modes/Lootboxes/LootboxCatalog.cs" />
+    <Compile Include="../../plugin/Modes/Lootboxes/LootboxItems.cs" />
+    <Compile Include="../../plugin/Match/ItemData.cs" />
+    <Compile Include="../../plugin/ServerFolders.cs" />
+    <Compile Include="../../plugin/Modes/Lootboxes/LootboxState.cs" />
+    <Compile Include="../../plugin/Modes/Lootboxes/LootboxUi.cs" />
+    <Compile Include="../../plugin/Modes/Lootboxes/LootboxShop.cs" />
+    <Compile Include="../../plugin/Match/ItemSlots.cs" />
+    <Compile Include="../../plugin/Lobby/LobbyHeroes.cs" />
+    <ProjectReference Include="../../content/Glutenic.Content.csproj" />
+  </ItemGroup>
+</Project>

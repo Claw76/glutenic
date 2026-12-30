@@ -1,9 +1,9 @@
 {
   "deadlock_build": 6965,
-  "deadworks_version": "v0.6.10",
-  "deadworks_image": "ghcr.io/deadworks-net/deadworks@sha256:d8654d7ca338549f21487ec03edcf4322b2d8d1e5bf6e90f82407e63bdfd908e",
-  "bootstrap_version": 9,
-  "bootstrap_sha256": "d688ba6850c8db4fbe1d9ed36fec56580ea8f831ec32f59fed9b1e0640242c76",
+  "deadworks_version": "v0.6.11",
+  "deadworks_image": "ghcr.io/deadworks-net/deadworks@sha256:dc72b9775f811e0bbafc02562b146ca9ac053a6cb5c18a360843ac0b6089afa4",
+  "deadworks_commit": "0d2480d1d1fff17f216440246f7e6c7f077dc657",
+  "s2tool_image": "ghcr.io/fathonyfath/s2tool@sha256:d18f240345c169a625a9eec39ae57a40d16ec62c68e0fd14f18dae7eb10d6d7c",
   "opentunnel_commit": "2a550bf14c1f60ba41fe0ff484d8e3bceb42c5e5",
   "launcher_version": "0.9.0",
   "maps": {

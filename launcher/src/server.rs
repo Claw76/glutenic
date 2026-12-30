@@ -7,6 +7,9 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc;
+use std::thread;
 
 use thiserror::Error;
 
@@ -23,6 +26,8 @@ const FORMAT: u32 = 1;
 const MAX_MANIFEST_SIZE: usize = 16 * 1024;
 const MAX_NAME_LENGTH: usize = 48;
 const MAX_BASE_SIZE: usize = 64 * 1024 * 1024;
+/// The server answers at most 32 requests at once, from all players together.
+const PARALLEL_DOWNLOADS: usize = 8;
 const BOOTSTRAP_URL: &str = "https://api.deadworks.net/api/bootstrap/v";
 
 #[derive(Debug, Error)]
@@ -209,7 +214,7 @@ fn download(
 }
 
 /// Reads a URL of at most this many bytes, and reports how many have arrived.
-type Fetch<'a> = dyn Fn(&str, usize, &mut dyn FnMut(usize)) -> Result<Vec<u8>> + 'a;
+type Fetch<'a> = dyn Fn(&str, usize, &mut dyn FnMut(usize)) -> Result<Vec<u8>> + Sync + 'a;
 
 /// Download what is missing and build the pack. This does not touch the game folder.
 /// Maps that the current match does not use are left for `obtain_map`.
@@ -288,6 +293,13 @@ fn installed_build(citadel: &Path) -> Result<u32> {
     })
 }
 
+/// News from a download thread.
+enum Loaded {
+    /// This many more bytes arrived.
+    Part(usize),
+    File([u8; 32], Result<Vec<u8>>),
+}
+
 struct Source<'a> {
     url: String,
     /// Shared by all servers.
@@ -355,18 +367,64 @@ impl Source<'_> {
                 files.insert(name.clone(), vpk.read(name)?);
             }
         }
-        let total = recipe.files.values().map(|file| file.size).sum::<usize>();
-        let mut done = 0;
+        // Files with the same content have the same name in the cache, so load each one once.
+        let mut entries: Vec<_> = recipe.files.values().copied().collect();
+        entries.sort_unstable_by_key(|entry| entry.sha256);
+        entries.dedup();
+        let loaded = self.load_all(&entries, progress)?;
         for (path, entry) in &recipe.files {
-            let name = format!("files/{}", to_hex(&entry.sha256));
-            let mut report = |received| {
-                let received = done + received;
-                progress(Progress::Downloading { received, total });
-            };
-            files.insert(path.clone(), self.file(&name, *entry, &mut report)?);
-            done += entry.size;
+            let data = loaded.get(&entry.sha256).ok_or(ServerError::Integrity)?;
+            files.insert(path.clone(), data.clone());
         }
         Ok(files)
+    }
+
+    /// Load several files at once, because most of them are tiny and only wait for the network.
+    /// After an error, no further file is started.
+    fn load_all(
+        &self,
+        entries: &[FileEntry],
+        progress: &mut dyn FnMut(Progress),
+    ) -> Result<BTreeMap<[u8; 32], Vec<u8>>> {
+        let total = entries.iter().map(|entry| entry.size).sum();
+        let (next, failed) = (AtomicUsize::new(0), AtomicBool::new(false));
+        let (sender, messages) = mpsc::channel();
+        thread::scope(|scope| {
+            for _ in 0..PARALLEL_DOWNLOADS.min(entries.len()) {
+                let (sender, next, failed) = (sender.clone(), &next, &failed);
+                scope.spawn(move || {
+                    while !failed.load(Ordering::Relaxed)
+                        && let Some(entry) = entries.get(next.fetch_add(1, Ordering::Relaxed))
+                    {
+                        let name = format!("files/{}", to_hex(&entry.sha256));
+                        let mut before = 0;
+                        let result = self.file(&name, *entry, &mut |received| {
+                            let _ = sender.send(Loaded::Part(received - before));
+                            before = received;
+                        });
+                        failed.fetch_or(result.is_err(), Ordering::Relaxed);
+                        let _ = sender.send(Loaded::File(entry.sha256, result));
+                    }
+                });
+            }
+            // The loop below ends when the last thread drops its sender.
+            drop(sender);
+            let (mut files, mut received) = (BTreeMap::new(), 0);
+            let mut error = None;
+            for message in messages {
+                match message {
+                    Loaded::Part(size) => {
+                        received += size;
+                        progress(Progress::Downloading { received, total });
+                    }
+                    Loaded::File(hash, Ok(data)) => {
+                        files.insert(hash, data);
+                    }
+                    Loaded::File(_, Err(problem)) => error = error.or(Some(problem)),
+                }
+            }
+            error.map_or(Ok(files), Err)
+        })
     }
 
     /// A file from the server. The cached copy is used only if its hash still matches.
@@ -448,10 +506,10 @@ fn save(path: &Path, data: &[u8]) -> Result<()> {
 #[allow(clippy::unwrap_used, reason = "test assertions")]
 mod tests {
     use super::*;
-    use std::cell::RefCell;
+    use std::sync::Mutex;
 
-    const SOURCE: &[u8] = include_bytes!("../../tests/fixtures/recipe/source.vdata_c");
-    const DATA: &str = include_str!("../../tests/fixtures/recipe/recipe.json");
+    const SOURCE: &[u8] = include_bytes!("../../shared/fixtures/recipe/source.vdata_c");
+    const DATA: &str = include_str!("../../shared/fixtures/recipe/recipe.json");
     const ABILITIES: &str = "scripts/abilities.vdata_c";
     const SCRIPT: &str = "panorama/scripts/a.vjs_c";
 
@@ -472,8 +530,8 @@ mod tests {
     /// A web server and game in a temporary folder.
     struct World {
         temp: tempfile::TempDir,
-        files: RefCell<BTreeMap<String, Vec<u8>>>,
-        requests: RefCell<Vec<String>>,
+        files: Mutex<BTreeMap<String, Vec<u8>>>,
+        requests: Mutex<Vec<String>>,
     }
 
     impl World {
@@ -490,14 +548,15 @@ mod tests {
             fs::write(citadel.join("pak01_dir.vpk"), vpk::build(&paks).unwrap()).unwrap();
             Self {
                 temp,
-                files: RefCell::default(),
-                requests: RefCell::default(),
+                files: Mutex::default(),
+                requests: Mutex::default(),
             }
         }
 
         fn serve(&self, url: &str, data: &[u8]) {
             self.files
-                .borrow_mut()
+                .lock()
+                .unwrap()
                 .insert(url.to_owned(), data.to_vec());
         }
 
@@ -515,15 +574,15 @@ mod tests {
         }
 
         fn pack(&self, manifest: &Manifest) -> Result<BTreeMap<String, Vec<u8>>> {
-            self.requests.borrow_mut().clear();
+            self.requests.lock().unwrap().clear();
             let source = Source {
                 url: "https://test".to_owned(),
                 cache: self.temp.path().join("cache"),
                 folder: self.folder(),
                 fetch: &|url, max_size, received| {
-                    self.requests.borrow_mut().push(url.to_owned());
-                    let files = self.files.borrow();
-                    let data = files.get(url).cloned().ok_or(ServerError::Starting)?;
+                    self.requests.lock().unwrap().push(url.to_owned());
+                    let data = self.files.lock().unwrap().get(url).cloned();
+                    let data = data.ok_or(ServerError::Starting)?;
                     assert!(data.len() <= max_size);
                     received(data.len());
                     Ok(data)
@@ -553,10 +612,13 @@ mod tests {
         assert_eq!(files.len(), 2);
         assert_eq!(files[SCRIPT], b"one");
         assert_ne!(files[ABILITIES], SOURCE);
-        assert_eq!(world.requests.borrow().len(), 2);
+        assert_eq!(world.requests.lock().unwrap().len(), 2);
 
         assert_eq!(world.pack(&manifest).unwrap(), files);
-        assert!(world.requests.borrow().is_empty(), "everything is cached");
+        assert!(
+            world.requests.lock().unwrap().is_empty(),
+            "everything is cached"
+        );
         fs::write(world.folder().join("pack.vpk"), b"damaged").unwrap();
         assert_eq!(world.pack(&manifest).unwrap(), files);
 
@@ -564,6 +626,57 @@ mod tests {
         assert_eq!(world.pack(&manifest).unwrap()[SCRIPT], b"two");
         let left = fs::read_dir(world.folder().join("files")).unwrap().count();
         assert_eq!(left, 1, "old files are removed");
+    }
+
+    #[test]
+    fn many_files_are_loaded_once_each_and_errors_stop_the_rest() {
+        let world = World::new();
+        let running = AtomicUsize::new(0);
+        let most = AtomicUsize::new(0);
+        let started = AtomicUsize::new(0);
+        let entries: Vec<_> = (0..200_u32)
+            .map(|number| FileEntry {
+                sha256: sha256_bytes(&number.to_le_bytes()),
+                size: 4,
+            })
+            .collect();
+        let load = |broken: bool, folder: &str, progress: &mut dyn FnMut(Progress)| {
+            started.store(0, Ordering::SeqCst);
+            let fetch = |url: &str, _: usize, received: &mut dyn FnMut(usize)| {
+                most.fetch_max(running.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+                started.fetch_add(1, Ordering::SeqCst);
+                let number = (0..200_u32).find(|n| url.ends_with(&hash(&n.to_le_bytes())));
+                received(2);
+                received(4);
+                running.fetch_sub(1, Ordering::SeqCst);
+                if broken {
+                    return Err(ServerError::Starting);
+                }
+                Ok(number.unwrap().to_le_bytes().to_vec())
+            };
+            let source = Source {
+                url: "https://test".to_owned(),
+                cache: world.temp.path().to_owned(),
+                folder: world.temp.path().join(folder),
+                fetch: &fetch,
+            };
+            source.load_all(&entries, progress)
+        };
+        let mut seen = Vec::new();
+        let files = load(false, "good", &mut |step| seen.push(step)).unwrap();
+        assert_eq!(files.len(), 200);
+        assert!(files.iter().all(|(hash, data)| sha256_bytes(data) == *hash));
+        assert_eq!(started.load(Ordering::SeqCst), 200);
+        assert!(most.load(Ordering::SeqCst) <= PARALLEL_DOWNLOADS);
+        let end = Progress::Downloading {
+            received: 800,
+            total: 800,
+        };
+        assert_eq!((seen.len(), seen.last()), (400, Some(&end)));
+
+        let result = load(true, "bad", &mut |_| {});
+        assert!(matches!(result, Err(ServerError::Starting)));
+        assert!(started.load(Ordering::SeqCst) <= PARALLEL_DOWNLOADS);
     }
 
     #[test]
@@ -634,7 +747,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "scripts/test_content.py runs it with content from glutenic-host"]
+    #[ignore = "server/engine-tests/test_content.py runs it with content from glutenic-host"]
     fn builds_a_pack_from_host_output() {
         let folder = PathBuf::from(std::env::var_os("GLUTENIC_TEST_CONTENT").unwrap());
         let recipe = fs::read(folder.join("glutenic-recipe.json")).unwrap();
@@ -652,7 +765,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "scripts/test_join.py runs it with the invite of a real server"]
+    #[ignore = "server/engine-tests/test_join.py runs it with the invite of a real server"]
     fn builds_a_pack_from_a_real_server() {
         let invite = std::env::var("GLUTENIC_TEST_INVITE").unwrap();
         let id = ServerId::parse(&invite).unwrap();

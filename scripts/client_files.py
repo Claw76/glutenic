@@ -1,218 +1,33 @@
-"""Patch our lobby, shop and reconnect hooks into the pinned Deadworks client scripts.
+"""Compile the pinned Deadworks client files and patch our lobby, shop and reconnect hooks in.
 
-Writes them to .local/client-files, where the plugin build picks them up.
+The source comes from the Deadworks repository and is compiled by Valve's ResourceCompiler in
+a pinned container without network access. The JavaScript of our hooks is next to the C# code
+that it belongs to, in server/plugin. Everything goes to .local/client-files, where the plugin
+build picks it up.
 """
 
-import bz2
 import hashlib
+import json
+import shutil
 import struct
-import urllib.request
+import subprocess
+import tempfile
 from pathlib import Path
 
 from compat import load_compat
-from source2 import read_vpk
 
 ROOT = Path(__file__).resolve().parents[1]
-COMPAT = load_compat()
-BOOTSTRAP_URL = "https://api.deadworks.net/api/bootstrap/v/{}.vpk.bz2"
+PLUGIN = ROOT / "server/plugin"
+REPOSITORY = "https://github.com/Deadworks-net/deadworks.git"
 BOOTSTRAP_SCRIPT = "panorama/scripts/dw_bootstrap.vjs_c"
 BROWSER_SCRIPT = "panorama/scripts/dw_serverbrowser.vjs_c"
-# CitadelEscapeMenuChangeHero is panel-scoped on CitadelHudEscapeMenu, so
-# dispatching without targeting that panel is silently dropped. Walk the
-# HUD root for CitadelHudEscapeMenu and dispatch directly to it, falling
-# back to the zero-flag client concommand citadel_open_hero_selection.
-HERO_PICKER = b"""if (panelId === "sb_custom_lobby" && op === "r" && rawAfterOp === "open_picker") {
-            var topRoot = FindHudRoot();
-            while (topRoot && topRoot.GetParent && topRoot.GetParent()) topRoot = topRoot.GetParent();
-            var esc = (function findType(n, d) {
-                if (!n || d > 10) return null;
-                if (n.paneltype === "CitadelHudEscapeMenu") return n;
-                var c = n.GetChildCount ? n.GetChildCount() : 0;
-                for (var i = 0; i < c; i++) {
-                    var r = findType(n.GetChild(i), d + 1);
-                    if (r) return r;
-                }
-                return null;
-            })(topRoot, 0);
-            var opened = false;
-            if (esc) {
-                try {
-                    $.Msg(DW_TAG, " open_picker -> CitadelEscapeMenuChangeHero on ", esc.id || esc.paneltype);
-                    $.DispatchEvent("CitadelEscapeMenuChangeHero", esc);
-                    opened = true;
-                } catch (e) {
-                    $.Msg(DW_TAG, " open_picker escape dispatch error: ", e);
-                }
-            }
-            if (!opened) {
-                try {
-                    $.Msg(DW_TAG, " open_picker -> fallback citadel_open_hero_selection");
-                    $.DispatchEvent("CitadelConCommand", "citadel_open_hero_selection");
-                } catch (e) {
-                    $.Msg(DW_TAG, " open_picker fallback error: ", e);
-                }
-            }
-            return;
-        }
-        """
-
-# Native draft cards only check the Enhanced bit, so Corrupted cards show no frame
-# during the roll. The server sends the local team variant to the layout-less
-# sb_draft_variants panel, which overlays the frame on the item icons.
-DRAFT_VISUALS = b"""    // Glutenic corrupted draft-card overlay. Native draft cards only expose the
-    // Enhanced bit; decorate Corrupted cards from the server variant state.
-    var GLTN_DRAFT_VARIANT = "";
-    var GLTN_DRAFT_OVERLAY_ID = "GlutenicCorruptedSwirl";
-    var GLTN_DRAFT_FRAME = 'url("s2r://panorama/images/shop/corrupted_items/item_frame_corrupted_psd.vtex")';
-    var GLTN_DRAFT_ICON_IDS = ["Item", "BonusItem1", "BonusItem2"];
-    var GLTN_DRAFT_HAD_OVERLAYS = false;
-
-    function GlutenicIsDraftOption(node) {
-        if (!node) return false;
-        try {
-            if (node.paneltype === "CitadelItemDraftOption") return true;
-        } catch (e) {}
-        try {
-            if (node.HasClass && node.HasClass("DraftOption")) return true;
-        } catch (e) {}
-        try {
-            if (node.id && String(node.id).indexOf("DraftOption") === 0) return true;
-        } catch (e) {}
-        return false;
-    }
-
-    function GlutenicCollectDraftOptions(node, depth, out) {
-        if (!node || depth > 4) return;
-        if (GlutenicIsDraftOption(node)) { out.push(node); return; }
-        try {
-            var n = node.GetChildCount();
-            for (var i = 0; i < n; i++) GlutenicCollectDraftOptions(node.GetChild(i), depth + 1, out);
-        } catch (e) {}
-    }
-
-    function GlutenicFindDraftOptions() {
-        var root = null;
-        try { root = FindHudRoot(); } catch (e) { return []; }
-        if (!root) return [];
-        var container = null;
-        try { container = root.FindChildTraverse("OptionsContainer"); } catch (e) {}
-        if (!container) {
-            try { container = FindByIdRecursive(root, "OptionsContainer", 0); } catch (e) {}
-        }
-        var out = [];
-        if (container) {
-            GlutenicCollectDraftOptions(container, 0, out);
-            return out;
-        }
-        for (var k = 1; k <= 3; k++) {
-            var card = null;
-            try { card = root.FindChildTraverse("DraftOption" + k); } catch (e) {}
-            if (card) out.push(card);
-        }
-        return out;
-    }
-
-    function GlutenicSetDraftOverlay(card, corrupted) {
-        for (var i = 0; i < GLTN_DRAFT_ICON_IDS.length; i++) {
-            var icon = null;
-            try { icon = card.FindChildTraverse(GLTN_DRAFT_ICON_IDS[i]); } catch (e) {}
-            if (!icon) continue;
-            var overlay = null;
-            try { overlay = icon.FindChildTraverse(GLTN_DRAFT_OVERLAY_ID); } catch (e) {}
-            if (corrupted) {
-                if (overlay) continue;
-                try {
-                    overlay = $.CreatePanel("Panel", icon, GLTN_DRAFT_OVERLAY_ID);
-                    overlay.style.width = "100%";
-                    overlay.style.height = "100%";
-                    overlay.style.backgroundImage = GLTN_DRAFT_FRAME;
-                    try { overlay.style.backgroundSize = "100% 100%"; } catch (e) {}
-                    try { overlay.style.backgroundRepeat = "no-repeat"; } catch (e) {}
-                    try { overlay.style.pointerEvents = "none"; } catch (e) {}
-                    GLTN_DRAFT_HAD_OVERLAYS = true;
-                } catch (e) {
-                    try { if (overlay) overlay.DeleteAsync(0); } catch (e2) {}
-                }
-            } else if (overlay) {
-                try { overlay.DeleteAsync(0); } catch (e) {}
-            }
-        }
-    }
-
-    function GlutenicApplyDraftVisuals() {
-        var corrupted = GLTN_DRAFT_VARIANT === "corrupted";
-        if (!corrupted && !GLTN_DRAFT_HAD_OVERLAYS) return;
-        var cards = GlutenicFindDraftOptions();
-        for (var i = 0; i < cards.length; i++) GlutenicSetDraftOverlay(cards[i], corrupted);
-        if (!corrupted) GLTN_DRAFT_HAD_OVERLAYS = false;
-    }
-
-    DW.registerPanel({
-        id: "sb_draft_variants",
-        render: function (panel, state, changed) {
-            GLTN_DRAFT_VARIANT = (state && state.variant) ? String(state.variant) : "";
-            try { GlutenicApplyDraftVisuals(); } catch (e) {}
-        },
-        onDestroy: function () {
-            GLTN_DRAFT_VARIANT = "";
-            try { GlutenicApplyDraftVisuals(); } catch (e) {}
-        }
-    });
-
-    function PollDraftVisuals() {
-        try { GlutenicApplyDraftVisuals(); } catch (e) {}
-        $.Schedule(0.2, PollDraftVisuals);
-    }
-
-    $.Schedule(0.25, PollDraftVisuals);
-"""
-
-# Play-page tile that runs `exec glutenic_reconnect.cfg` via CitadelConCommand.
-RECONNECT_TILE = b"""var GLUTENIC_TILE_ID = "Option_GlutenicReconnect";
-    function injectGlutenicReconnectTile(container) {
-        if (!container) return;
-        try {
-            if (container.FindChildTraverse && container.FindChildTraverse(GLUTENIC_TILE_ID)) return;
-            var btn = $.CreatePanel("Button", container, GLUTENIC_TILE_ID);
-            btn.AddClass("playoption");
-            btn.AddClass("smallButton");
-            btn.hittestchildren = false;
-            btn.SetPanelEvent("onactivate", function () {
-                Msg("exec glutenic_reconnect.cfg");
-                $.DispatchEvent("CitadelConCommand", "exec glutenic_reconnect.cfg");
-            });
-            var bg = $.CreatePanel("Panel", btn, "GLTN_CardBg");
-            bg.AddClass("backgroundImg");
-            bg.style.backgroundImage = "none";
-            bg.style.backgroundColor = "#203932";
-            var art = $.CreatePanel("Panel", btn, "GLTN_CardArt");
-            art.AddClass("playImage");
-            // Build 6913 heroes.vdata maps hero_viper to the kali card.
-            art.style.backgroundImage = "url('s2r://panorama/images/heroes/kali_card_psd.vtex')";
-            art.style.backgroundSize = "cover";
-            art.style.backgroundPosition = "center top";
-            var textArea = $.CreatePanel("Panel", btn, "");
-            textArea.AddClass("TextArea");
-            var titleArea = $.CreatePanel("Panel", textArea, "GLTN_TitleBar");
-            titleArea.AddClass("TitleArea");
-            $.CreatePanel("Panel", titleArea, "").AddClass("titleBG");
-            var titleLbl = $.CreatePanel("Label", titleArea, "GLTN_Title");
-            titleLbl.text = "Reconnect Glutenic";
-            titleLbl.AddClass("playoptionLabel");
-            titleLbl.style.textAlign = "center";
-            var descArea = $.CreatePanel("Panel", textArea, "GLTN_Description");
-            descArea.AddClass("DescArea");
-            $.CreatePanel("Panel", descArea, "").AddClass("titleBG");
-            var descLbl = $.CreatePanel("Label", descArea, "");
-            descLbl.text = "Rejoin your last Glutenic server";
-            descLbl.AddClass("playModeDesc");
-            Msg("injected Glutenic reconnect tile");
-        } catch (e) {
-            Msg("Glutenic reconnect tile error: ", String(e));
-        }
-    }
-
-    """
+# Deadworks' layouts are Valve's with a script added, so we must not ship them.
+# ClientContent.cs adds the scripts to the host's own copy instead.
+# Folder, type of the source and type of the result.
+SOURCES = (
+    ("panorama/scripts", ".js", ".vjs_c"),
+    ("panorama/images", ".vtex", ".vtex_c"),
+)
 
 
 def patch_script(resource: bytes, edits: list[tuple[bytes, bytes, bytes]]) -> bytes:
@@ -239,11 +54,20 @@ def patch_script(resource: bytes, edits: list[tuple[bytes, bytes, bytes]]) -> by
 
 
 def patch_bootstrap(resource: bytes) -> bytes:
-    shop = (ROOT / "scripts/lootbox_shop.js").read_bytes()
+    # CitadelEscapeMenuChangeHero is panel-scoped on CitadelHudEscapeMenu, so
+    # dispatching without targeting that panel is silently dropped. Walk the
+    # HUD root for CitadelHudEscapeMenu and dispatch directly to it, falling
+    # back to the zero-flag client concommand citadel_open_hero_selection.
+    hero_picker = (PLUGIN / "Lobby/hero_picker.js").read_bytes()
+    shop = (PLUGIN / "Modes/Lootboxes/shop.js").read_bytes()
+    # Native draft cards only check the Enhanced bit, so Corrupted cards show no frame
+    # during the roll. The server sends the local team variant to the layout-less
+    # sb_draft_variants panel, which overlays the frame on the item icons.
+    draft_cards = (PLUGIN / "Modes/StreetBrawl/draft_cards.js").read_bytes()
     return patch_script(
         resource,
         [
-            (HERO_PICKER, b'if (op === "b") {', b""),
+            (hero_picker + b"        ", b'if (op === "b") {', b""),
             # Other panels can need reassertion across pawn respawns. The lobby
             # already acquires on open and releases on destroy.
             (
@@ -252,7 +76,7 @@ def patch_bootstrap(resource: bytes) -> bytes:
                 b"",
             ),
             (
-                shop + b"\n" + DRAFT_VISUALS,
+                shop + b"\n" + draft_cards,
                 b"    $.Schedule(0.5, PollSubtitles);\n})();\n",
                 b"",
             ),
@@ -261,14 +85,16 @@ def patch_bootstrap(resource: bytes) -> bytes:
 
 
 def patch_browser(resource: bytes) -> bytes:
+    # Play-page tile that runs `exec glutenic_reconnect.cfg` via CitadelConCommand.
+    tile = (PLUGIN / "Join/reconnect_tile.js").read_bytes()
     return patch_script(
         resource,
         [
-            (RECONNECT_TILE, b"function bindTile(attempt) {", b""),
+            (tile + b"\n    ", b"function bindTile(attempt) {", b""),
             (
                 b"",
-                b'Msg("bound server-browser tile");',
-                b" injectGlutenicReconnectTile(btn.GetParent ? btn.GetParent() : null);",
+                b'btn.SetPanelEvent("onactivate", openOverlay);\n            styleTile();',
+                b"\n            injectGlutenicReconnectTile(btn.GetParent ? btn.GetParent() : null);",
             ),
             (
                 b"",
@@ -277,54 +103,100 @@ def patch_browser(resource: bytes) -> bytes:
             ),
             (
                 b"",
-                b'Msg("injected fallback server-browser tile");',
-                b" injectGlutenicReconnectTile(container);",
+                (
+                    b'        var btn = $.CreatePanel("Button", container, TILE_ID);\n'
+                    b'        btn.AddClass("playoption"); btn.AddClass("smallButton");\n'
+                    b'        btn.SetPanelEvent("onactivate", openOverlay);'
+                ),
+                b"\n        injectGlutenicReconnectTile(container);",
             ),
         ],
     )
 
 
-def fetch(url: str) -> bytes:
-    request = urllib.request.Request(
-        url, headers={"User-Agent": "glutenic-client-files/1"}
-    )
-    with urllib.request.urlopen(request, timeout=60) as response:
-        return response.read()
+def run(*command: str | Path, cwd: Path | None = None) -> None:
+    subprocess.run(command, cwd=cwd, check=True)
 
 
-def fetch_bootstrap(directory: Path) -> Path:
-    """Return the pinned Deadworks client-bootstrap VPK, downloading it if needed.
-
-    Our hooks patch specific compiled scripts, so only the pinned version is used, also
-    after Deadworks releases a newer one. Update compat.json only after
-    tests/check_bootstrap.py passes with it.
-    """
-    pin = (COMPAT["bootstrap_version"], COMPAT["bootstrap_sha256"])
-    path = directory / f"dw_bootstrap_v{pin[0]}.vpk"
-    if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == pin[1]:
-        return path
-    raw = bz2.decompress(fetch(BOOTSTRAP_URL.format(pin[0])))
-    if hashlib.sha256(raw).hexdigest() != pin[1]:
-        raise SystemExit("Downloaded bootstrap does not match its SHA-256 pin")
-    staged = path.with_suffix(".tmp")
-    staged.write_bytes(raw)
-    return staged.replace(path)
+def fetch_source(commit: str, folder: Path) -> Path:
+    """Check out the client files of a Deadworks commit. Git verifies the content."""
+    run("git", "init", "-q", folder)
+    run("git", "config", "core.autocrlf", "false", cwd=folder)
+    run("git", "fetch", "-q", "--depth=1", REPOSITORY, commit, cwd=folder)
+    run("git", "checkout", "-q", commit, "--", "client-bootstrap", cwd=folder)
+    return folder / "client-bootstrap"
 
 
-def main() -> None:
-    directory = ROOT / ".local/client-mod"
-    directory.mkdir(parents=True, exist_ok=True)
-    scripts = read_vpk(fetch_bootstrap(directory), BOOTSTRAP_SCRIPT, BROWSER_SCRIPT)
-    patched = {
-        BOOTSTRAP_SCRIPT: patch_bootstrap(scripts[BOOTSTRAP_SCRIPT]),
-        BROWSER_SCRIPT: patch_browser(scripts[BROWSER_SCRIPT]),
-    }
-    for name, data in patched.items():
-        path = ROOT / ".local/client-files" / name
+def compile_source(image: str, source: Path, out: Path) -> None:
+    out.mkdir()
+    run(
+        "podman", "run", "--rm", "--network=none",
+        "-v", f"{source}:/in:ro,Z", "-v", f"{out}:/out:Z", image, "compile",
+    )  # fmt: skip
+
+
+def select_sources(source: Path, target: Path) -> set[str]:
+    """Copy the files we compile and return the names that must come out."""
+    expected = set()
+    for folder, suffix, compiled in SOURCES:
+        shutil.copytree(source / folder, target / folder)
+        expected |= {
+            path.relative_to(target).as_posix().removesuffix(suffix) + compiled
+            for path in (target / folder).rglob(f"*{suffix}")
+        }
+    return expected
+
+
+def build(compat: dict, cache: Path) -> Path:
+    """Return a folder with the compiled files of the pinned commit, building it if needed."""
+    pins = json.dumps([compat["deadworks_commit"], compat["s2tool_image"], SOURCES])
+    finished = cache / hashlib.sha256(pins.encode()).hexdigest()[:16]
+    if finished.is_dir():
+        return finished
+    cache.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=cache) as temporary:
+        work = Path(temporary)
+        source = fetch_source(compat["deadworks_commit"], work / "source")
+        expected = select_sources(source, work / "in")
+        compile_source(compat["s2tool_image"], work / "in", work / "out")
+        compiled = work / "out/panorama"
+        found = {path.relative_to(work / "out").as_posix() for path in compiled.rglob("*") if path.is_file()}
+        if not expected or found != expected:
+            raise SystemExit(f"client_files: unexpected compiler output: {sorted(found ^ expected)[:5]}")
+        # Renamed last, so that a stopped build is not taken for a finished one.
+        result = work / "result"
+        result.mkdir()
+        compiled.rename(result / "panorama")
+        result.rename(finished)
+    return finished
+
+
+def write_files(files: dict[str, bytes], target: Path) -> None:
+    """Make a folder contain exactly these files."""
+    for path in target.rglob("*"):
+        if path.is_file() and path.relative_to(target).as_posix() not in files:
+            path.unlink()
+    for name, data in files.items():
+        path = target / name
         path.parent.mkdir(parents=True, exist_ok=True)
         # Keep the timestamp of unchanged files, so the plugin is not rebuilt.
         if not path.is_file() or path.read_bytes() != data:
             path.write_bytes(data)
+
+
+def main() -> None:
+    try:
+        compiled = build(load_compat(), ROOT / ".local/client-build")
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise SystemExit(f"client_files: {error}") from error
+    files = {
+        path.relative_to(compiled).as_posix(): path.read_bytes()
+        for path in sorted(compiled.rglob("*"))
+        if path.is_file()
+    }
+    files[BOOTSTRAP_SCRIPT] = patch_bootstrap(files[BOOTSTRAP_SCRIPT])
+    files[BROWSER_SCRIPT] = patch_browser(files[BROWSER_SCRIPT])
+    write_files(files, ROOT / ".local/client-files")
 
 
 if __name__ == "__main__":

@@ -18,7 +18,7 @@ from typing import Any
 from status import CONTAINER, StatusError, _console, _podman, require_idle
 
 ROOT = Path(__file__).resolve().parents[1]
-BUILT = ROOT / "src/bin/Release/net10.0/StreetBrawl.dll"
+BUILT = ROOT / "server/plugin/bin/Release/net10.0/StreetBrawl.dll"
 LIVE = ROOT / ".local/plugins/StreetBrawl.dll"
 CONTENT = ROOT / ".local/content"
 LOADED = "[Glutenic] Reloaded"
@@ -31,7 +31,7 @@ class ReloadError(RuntimeError):
 
 
 def source_schema() -> int:
-    source = (ROOT / "src/HotReload.cs").read_text(encoding="utf-8")
+    source = (ROOT / "server/plugin/HotReload.cs").read_text(encoding="utf-8")
     return int(re.search(r"const int Schema = (\d+);", source)[1])
 
 

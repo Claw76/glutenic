@@ -3,7 +3,23 @@
 Set up a Linux server first, as described in [HOSTING.md](HOSTING.md#host-on-linux). Run
 `mise run check` before every commit.
 
-Compatibility pins live in [compat.json](compat.json): Deadlock build 6965, the Deadworks v0.6.10 release image digest, bootstrap v9, OpenTunnel commit and launcher version. The server and SDK use the same release image.
+Compatibility pins live in [compat.json](compat.json): Deadlock build 6965, the Deadworks v0.6.11 release image digest, the Deadworks commit and compiler image for the client files, OpenTunnel commit and launcher version. The server and SDK use the same release image.
+
+The build compiles the Deadworks client scripts and images itself with Podman, in [client_files.py](scripts/client_files.py). The first build downloads a 2 GB image with Valve's ResourceCompiler ([s2tool](https://github.com/fathonyfath/s2tool)); later builds reuse `.local/client-build`. When you raise `deadworks_version`, set `deadworks_commit` to the commit of that release and review the script hooks. The build fails if a hook no longer fits.
+
+## Folders
+
+| Folder | Content |
+| --- | --- |
+| `server/plugin/` | The Deadworks plugin. `Lobby/`, `Match/` and `Join/` are the core, `Modes/` has one folder per mode. A `.js` file next to the C# code runs in the player's game. |
+| `server/content/` | Library that builds the recipe of game data changes, for the plugin and `glutenic-host` |
+| `server/host/` | `glutenic-host`, which builds the content and starts a Windows server |
+| `server/config/` | Deadworks and game settings. All files here are copied to the Linux server. |
+| `server/tests/` | C# tests that do not need the game |
+| `server/engine-tests/` | Tests in a real, isolated Deadlock server, and their probe plugins |
+| `launcher/` | The players' launcher, in Rust |
+| `shared/fixtures/` | Test data that the C# and Rust code must both agree on |
+| `scripts/` | Build, release and Linux server scripts, with their tests. `scripts/host` runs the Linux server and is not `server/host/`. |
 
 ## Commands
 
@@ -38,12 +54,12 @@ See the [launcher README](launcher/README.md).
 
 ## Change the plugin during a match
 
-Edit files in `src/`, then run `mise run hot-reload`. It runs the C# tests and swaps the plugin while the match keeps running. Teams, settings, Mayhem overrides, open lobby panels, item variants, crowd control protection, Lootbox offers, Battle Royale eliminations and Free For All scores carry over; the map, heroes, items and souls stay in the engine. If the new plugin fails to load, the previous one goes back automatically.
+Edit files in `server/plugin/`, then run `mise run hot-reload`. It runs the C# tests and swaps the plugin while the match keeps running. Teams, settings, Mayhem overrides, open lobby panels, item variants, crowd control protection, Lootbox offers, Battle Royale eliminations and Free For All scores carry over; the map, heroes, items and souls stay in the engine. If the new plugin fails to load, the previous one goes back automatically.
 
 - The running plugin must already support this. Install the first supporting version with `mise run stop` and `mise run brawl`.
 - The command refuses while a map loads or a match is starting. Retry a few seconds later.
 - It also refuses during a match if `HotReload.Schema` changed. Deploy that version on an empty server.
-- Changes to item data (`CorruptedContent.cs`), `scripts/lootbox_shop.js` or maps still need a restart.
+- Changes to item data (`CorruptedContent.cs`), the client scripts (`*.js`) or maps still need a restart.
 - A snapshot lives only in server memory, so it does not survive a server restart or crash.
 
 ## Rules and safety
