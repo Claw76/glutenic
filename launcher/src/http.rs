@@ -1,6 +1,7 @@
 //! HTTPS downloads through the system's `curl`, which Windows and Linux both include.
 
 use std::io::{self, Read};
+use std::mem;
 use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -10,11 +11,11 @@ use thiserror::Error;
 /// curl's exit code for `--fail` and an HTTP error.
 const HTTP_ERROR: i32 = 22;
 
-/// Thread-safe cancellation handle that also kills any active `curl` child process.
+/// Thread-safe cancellation handle that also kills all active `curl` child processes.
 #[derive(Debug, Clone, Default)]
 pub struct CancelToken {
     cancelled: Arc<AtomicBool>,
-    child: Arc<Mutex<Option<Child>>>,
+    children: Arc<Mutex<Vec<Child>>>,
 }
 
 impl CancelToken {
@@ -36,12 +37,14 @@ impl CancelToken {
         Arc::ptr_eq(&self.cancelled, &other.cancelled)
     }
 
-    /// Mark cancelled and immediately terminate any active child process.
+    /// Mark cancelled and immediately terminate all active child processes.
     pub fn cancel(&self) {
         self.cancelled.store(true, Ordering::Release);
-        if let Ok(mut slot) = self.child.lock()
-            && let Some(mut child) = slot.take()
-        {
+        let children = self
+            .children
+            .lock()
+            .map(|mut active| mem::take(&mut *active));
+        for mut child in children.into_iter().flatten() {
             let _ = child.kill();
             let _ = child.wait();
         }
@@ -49,10 +52,10 @@ impl CancelToken {
 
     /// Hand over a running child, or kill it when already cancelled.
     fn register_child(&self, mut child: Child) -> bool {
-        if let Ok(mut slot) = self.child.lock()
+        if let Ok(mut active) = self.children.lock()
             && !self.is_cancelled()
         {
-            *slot = Some(child);
+            active.push(child);
             return true;
         }
         let _ = child.kill();
@@ -60,8 +63,10 @@ impl CancelToken {
         false
     }
 
-    fn take_child(&self) -> Option<Child> {
-        self.child.lock().ok().and_then(|mut slot| slot.take())
+    fn take_child(&self, id: u32) -> Option<Child> {
+        let mut active = self.children.lock().ok()?;
+        let index = active.iter().position(|child| child.id() == id)?;
+        Some(active.swap_remove(index))
     }
 }
 
@@ -81,6 +86,8 @@ pub enum HttpError {
 
 /// A running download. Read it to the end, then call [`Download::finish`].
 pub(crate) struct Download<'a> {
+    /// Process ID of the curl that belongs to this download.
+    id: u32,
     output: Option<ChildStdout>,
     cancel: &'a CancelToken,
 }
@@ -121,9 +128,9 @@ pub(crate) fn start<'a>(
         .stderr(Stdio::piped())
         .spawn()
         .map_err(HttpError::Start)?;
-    let output = child.stdout.take();
+    let (id, output) = (child.id(), child.stdout.take());
     if cancel.register_child(child) {
-        Ok(Download { output, cancel })
+        Ok(Download { id, output, cancel })
     } else {
         Err(HttpError::Cancelled)
     }
@@ -140,7 +147,10 @@ impl Read for Download<'_> {
 impl Download<'_> {
     /// Wait for curl and report how it ended. Stops it if there is more to read.
     pub(crate) fn finish(self) -> Result<(), HttpError> {
-        let mut child = self.cancel.take_child().ok_or(HttpError::Cancelled)?;
+        let mut child = self
+            .cancel
+            .take_child(self.id)
+            .ok_or(HttpError::Cancelled)?;
         drop(self.output);
         let mut message = String::new();
         if let Some(errors) = child.stderr.take() {
@@ -239,6 +249,26 @@ mod tests {
         cancel.cancel();
         let result = get("https://127.0.0.1:9/", 10, &cancel, &mut |_| {});
         assert!(matches!(result, Err(HttpError::Cancelled)));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn each_download_gets_its_own_process_and_cancel_stops_all() {
+        let cancel = CancelToken::new();
+        let run = |command: &str| {
+            let child = Command::new("sh").args(["-c", command]).spawn().unwrap();
+            let id = child.id();
+            assert!(cancel.register_child(child));
+            id
+        };
+        let (_first, second, _third) = (run("sleep 60"), run("exit 7"), run("sleep 60"));
+        let status = cancel.take_child(second).unwrap().wait().unwrap();
+        assert_eq!(status.code(), Some(7));
+        assert!(cancel.take_child(second).is_none());
+        let started = std::time::Instant::now();
+        cancel.cancel();
+        assert!(started.elapsed().as_secs() < 30);
+        assert!(cancel.children.lock().unwrap().is_empty());
     }
 
     #[test]
