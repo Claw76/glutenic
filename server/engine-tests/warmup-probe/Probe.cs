@@ -85,6 +85,8 @@ public sealed partial class Plugin
 	private IEnumerable<double> Script()
 	{
 		Bots.SetAiEnabled(false);
+		var stock = StreetBrawlLeftovers.Read();
+		Require(stock.Count == StreetBrawlLeftovers.Names.Length && Wallet.StartingSouls > 0, $"settings: {string.Join(',', stock)}");
 		foreach (double wait in Until(() => Ready && State.Members.Count(m => m.IsBot) == 4, 60, "The lobby"))
 			yield return wait;
 		int seen = 0;
@@ -127,12 +129,15 @@ public sealed partial class Plugin
 		// ─── Troopers: the first wave at once, then more every 30 s ───
 		var known = new HashSet<uint>();
 		var waves = new List<int>();
+		int firstWave = 0;
 		while (GameRules.GameClock < 100)
 		{
 			int fresh = Units("npc_trooper").Count(t => known.Add(t.EntityHandle));
 			// Troopers of one wave appear over a few seconds.
 			if (fresh > 0 && (waves.Count == 0 || GameRules.GameClock - waves[^1] > 10))
 				waves.Add((int)GameRules.GameClock);
+			if (GameRules.GameClock < 8)
+				firstWave = known.Count;
 			yield return 0.5;
 		}
 		Log($"MEASURE waves at {string.Join(',', waves)} npcs={Npcs()}");
@@ -205,6 +210,13 @@ public sealed partial class Plugin
 		Log($"MEASURE direct start souls={string.Join(',', direct.Select(Gold))} items={string.Join(',', direct.Select(s => ItemSlots.Owned(Pawn(s)).Count))}");
 		Require(GameRules.Pointer == rules && direct.All(s => Gold(s) == Wallet.StartingSouls && ItemSlots.Owned(Pawn(s)).Count == 0), "unequal direct start");
 		Log("CASE start_without_warmup=ok");
+		foreach (double wait in Until(() => GameRules.GameClock > 8, 20, "The first wave after Street Brawl"))
+			yield return wait;
+		int waveAfter = Units("npc_trooper").Count; // Too early for any to have died.
+		Log($"MEASURE first wave: {firstWave} troopers, after Street Brawl {waveAfter}; settings {string.Join(',', StreetBrawlLeftovers.Read())}");
+		Require(StreetBrawlLeftovers.Read().OrderBy(s => s.Key).SequenceEqual(stock.OrderBy(s => s.Key)) && waveAfter > 0.8 * firstWave,
+			"Street Brawl left its settings behind");
+		Log("CASE normal_after_brawl=ok");
 		Log("=== DONE ===");
 	}
 

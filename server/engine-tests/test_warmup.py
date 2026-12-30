@@ -15,6 +15,7 @@ EXPECTED = [
     "CASE street_brawl=ok",
     "CASE brawl_forfeit=ok",
     "CASE start_without_warmup=ok",
+    "CASE normal_after_brawl=ok",
     "=== DONE ===",
 ]
 

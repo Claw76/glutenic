@@ -86,6 +86,7 @@ internal static class MatchEngine
 			MatchRules.Normal => Schema.ECitadelGameMode.k_ECitadelGameMode_Normal,
 			_ => throw new ArgumentOutOfRangeException(nameof(target)),
 		};
+		StreetBrawlLeftovers.Prepare(target.Rules);
 		Mode.Set(GameRules.Pointer, (uint)mode);
 		Console.WriteLine($"[MatchEngine] mode={GameRules.GameMode} entering WaitingForPlayersToJoin (requested {target.Rules})");
 	}
