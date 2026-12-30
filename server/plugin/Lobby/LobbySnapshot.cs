@@ -13,6 +13,7 @@ internal class SavedSettings
 	public bool CcProtection { get; set; }
 	public bool RareCorruption { get; set; }
 	public bool ChristmasBroker { get; set; } = true;
+	public bool Warmup { get; set; } = true;
 	public TeamItemVariant AmberVariant { get; set; }
 	public TeamItemVariant SapphireVariant { get; set; }
 	public Dictionary<string, double> AmberMayhem { get; set; } = [];
@@ -25,6 +26,8 @@ internal sealed class SavedLobby : SavedSettings
 	public List<SavedMember> Members { get; set; } = [];
 	public List<SavedMember> Returning { get; set; } = [];
 	public ulong ChosenHost { get; set; }
+	public bool WarmupMap { get; set; }
+	public bool WarmupRunning { get; set; }
 }
 
 internal sealed class SavedMember
@@ -41,6 +44,10 @@ internal sealed class SavedMember
 	public bool WelcomedVanilla { get; set; }
 	public long ConnectedAtTicks { get; set; }
 	public bool JoinPending { get; set; }
+	public long PlaceUntil { get; set; }
+	public LobbyTeam PreviousTeam { get; set; }
+	public bool WantsPlace { get; set; }
+	public int ReturnRow { get; set; } = -1;
 	public Dictionary<string, double> MayhemOverrides { get; set; } = [];
 	public string MayhemTarget { get; set; } = "all";
 }
@@ -62,6 +69,7 @@ public sealed partial class LobbyState
 		saved.CcProtection = CcProtection;
 		saved.RareCorruption = RareCorruption;
 		saved.ChristmasBroker = ChristmasBroker;
+		saved.Warmup = Warmup;
 		saved.AmberVariant = AmberVariant;
 		saved.SapphireVariant = SapphireVariant;
 		saved.AmberMayhem = new(_amber);
@@ -74,6 +82,8 @@ public sealed partial class LobbyState
 		Phase = Phase,
 		Members = _members.Values.Select(Save).ToList(),
 		ChosenHost = _chosenHost,
+		WarmupMap = WarmupMap,
+		WarmupRunning = WarmupRunning,
 		Returning = _returning.Values.Select(Save).ToList(),
 	});
 
@@ -90,6 +100,7 @@ public sealed partial class LobbyState
 		CcProtection = saved.CcProtection;
 		RareCorruption = saved.RareCorruption;
 		ChristmasBroker = saved.ChristmasBroker;
+		Warmup = saved.Warmup;
 		AmberVariant = saved.AmberVariant;
 		SapphireVariant = saved.SapphireVariant;
 		CopyControls(saved.AmberMayhem, _amber);
@@ -105,6 +116,7 @@ public sealed partial class LobbyState
 
 		ClearAll();
 		_chosenHost = saved.ChosenHost;
+		(WarmupMap, WarmupRunning, Pending) = (saved.WarmupMap, saved.WarmupRunning, null);
 		foreach (var member in saved.Members)
 		{
 			_members[member.Slot] = Load(member);
@@ -134,6 +146,10 @@ public sealed partial class LobbyState
 		WelcomedVanilla = member.WelcomedVanilla,
 		ConnectedAtTicks = member.ConnectedAtTicks,
 		JoinPending = member.JoinPending,
+		PlaceUntil = member.PlaceUntil,
+		PreviousTeam = member.PreviousTeam,
+		WantsPlace = member.WantsPlace,
+		ReturnRow = member.ReturnRow,
 		MayhemOverrides = member.MayhemOverrides,
 		MayhemTarget = member.MayhemTarget,
 	};
@@ -147,6 +163,10 @@ public sealed partial class LobbyState
 			HasBootstrap = saved.HasBootstrap,
 			WelcomedVanilla = saved.WelcomedVanilla,
 			JoinPending = saved.JoinPending,
+			PlaceUntil = saved.PlaceUntil,
+			PreviousTeam = saved.PreviousTeam,
+			WantsPlace = saved.WantsPlace,
+			ReturnRow = saved.ReturnRow,
 			MayhemTarget = saved.MayhemTarget,
 		};
 		CopyControls(saved.MayhemOverrides, member.MayhemOverrides);

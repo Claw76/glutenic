@@ -70,10 +70,13 @@ public static class LobbyTests
 			state.TryLateJoin(13, LobbyTeam.Sapphire, Heroes.Haze, out _), "Full team rejection leaves other team open");
 	}
 
+	private static long _now;
+
 	/// <summary>A started match: Ana (slot 0, joined first) on Amber, Ben on Sapphire and a bot.</summary>
 	private static LobbyState MatchWithOverrides()
 	{
-		var state = new LobbyState();
+		_now = 0;
+		var state = new LobbyState { Now = () => _now };
 		state.TrySetMayhemEnabled(true, out _);
 		state.AddOrUpdateMember(0, 101, "Ana", false, 10);
 		state.AddOrUpdateMember(1, 102, "Ben", false, 20);
@@ -107,14 +110,19 @@ public static class LobbyTests
 		}
 
 		state.RemoveMember(3);
+		_now += LobbyState.PlaceMs;
 		var other = state.AddOrUpdateMember(3, 103, "Cleo", false, 91);
 		Assert(other is { ConnectedAtTicks: 91, Hero: null, Team: LobbyTeam.Unassigned }
 			&& state.TargetSettings("#3").FireRate == shared, "A reused slot inherits nothing");
 
+		// Ana came back without her place before, so nobody keeps one for her.
 		foreach (int i in new[] { 4, 5, 6, 7 })
 		{
 			state.AddOrUpdateMember(i, (ulong)i + 100, "Filler", false, 92);
-			Assert(state.TryLateJoin(i, LobbyTeam.Amber, Heroes.Haze, out _), "Fill Amber while Ana is away");
+			if (state.FreePlace(LobbyTeam.Amber) is { } place)
+				state.DropPlace(place);
+			Assert(state.TryLateJoin(i, LobbyTeam.Amber, Heroes.Haze, out string reason), "Fill Amber while Ana is away: " + reason);
+			_now += LobbyState.PlaceMs;
 		}
 		var late = state.AddOrUpdateMember(8, 101, "Ana", false, 93);
 		Assert(!late.IsAssigned && !state.TryJoinTeam(8, LobbyTeam.Amber, 1, out _)
@@ -152,6 +160,7 @@ public static class LobbyTests
 
 		var state = MatchWithOverrides();
 		state.RemoveMember(0);
+		_now += LobbyState.PlaceMs;
 		Reload(state);
 		var ben = state.AddOrUpdateMember(5, 102, "Ben", false, 90);
 		Assert(ben is { Team: LobbyTeam.Sapphire, TeamRow: 2, Hero: Heroes.Haze, ConnectedAtTicks: 20 },
@@ -163,7 +172,9 @@ public static class LobbyTests
 
 		state = MatchWithOverrides();
 		state.RemoveMember(0);
+		_now += LobbyState.PlaceMs;
 		Reload(state);
+		_now += LobbyState.PlaceMs;
 		state.TryTransition(LobbyEvent.BeginStarting, out _);
 		Assert(state.Save().Returning.Count == 0, "The next match forgets everyone");
 		state.TryTransition(LobbyEvent.MatchStarted, out _);
@@ -430,12 +441,10 @@ public static class LobbyTests
 			node is UIButton { Id: "btnSelfPick", ClickEvent: LobbyUi.EvOpenPicker }
 			|| node.Children.Any(HasPicker);
 		Assert(HasPicker(lobbyTree), "Change Hero must open the native selector");
-		Assert(UiTree.HasId(lobbyTree, "btnStartMatch") && !UiTree.HasId(lobbyTree, "btnReloadMap"),
-			"Matching loaded map/rules shows Start Match");
 		state.SetLoadedMatch("dl_midtown", MatchRules.Normal);
 		var reloadTree = LobbyUi.BuildLobbyTree(state, viewerSlot: 0, viewerIsAdmin: true, viewerIsHost: true);
-		Assert(UiTree.HasId(reloadTree, "btnReloadMap") && !UiTree.HasId(reloadTree, "btnStartMatch"),
-			"Mismatched loaded map/rules replaces Start Match with Reload Map");
+		Assert(UiTree.HasButton(reloadTree, "btnStartMatch") && UiTree.HasButton(reloadTree, "rule_warmup"),
+			"Start Match also works when the map has to reload first");
 		state.SetLoadedMatch("dl_midtown", MatchRules.StreetBrawl);
 		state.TryClearHero(0, out _);
 		Assert(HasPicker(LobbyUi.BuildLobbyTree(state, 0)), "Ready Up must open the native selector");

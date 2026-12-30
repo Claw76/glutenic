@@ -13,7 +13,7 @@ from harness import LOCAL, console, expect, hot_reload, run_probe
 from status import require_idle
 from test_reload_state import NEW, PROBE, build
 
-GRACE_MS = 90_000
+GRACE_MS = 180_000
 
 
 def wait_state(name: str, command: str = "dw_probe_wait", pattern: str = "") -> dict:
@@ -37,14 +37,23 @@ def require(label: str, ok: bool, *details: object) -> None:
     print(f"PASS {label}", flush=True)
 
 
+def warmup_off(name: str) -> None:
+    """These tests count map loads. test_warmup.py covers the warmup."""
+    for _ in range(2):
+        if "OFF" in console(name, "dw_probe_warmup_off"):
+            return
+    raise SystemExit("The warmup did not turn off")
+
+
 def start_match(name: str) -> None:
     expect(name, "status", r"2 bots.*(?s:.*)PreGameWait", timeout=60)
+    warmup_off(name)
     console(name, "dw_probe_seat")
     console(name, "dw_start")
     expect(name, "dw_reloadstatus", r"ready schema=\d+ phase=InMatch")
     left = player(name, "leave")
     require(
-        "bots do not keep the match, but it waits 90 s",
+        "bots do not keep the match, but it waits 3 minutes",
         left["phase"] == "InMatch"
         and 0 < GRACE_MS - (left["deadline"] - left["real"]) < 5000,
         left,

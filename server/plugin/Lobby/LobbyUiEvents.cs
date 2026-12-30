@@ -28,7 +28,6 @@ internal static class LobbyUiEvents
 		On(LobbyUi.EvRandomizeTeams, lobby.HandleRandomizeTeams);
 		On(LobbyUi.EvShuffleWithin, lobby.HandleShuffleWithinTeams);
 		On(LobbyUi.EvStartMatch, lobby.HandleStartMatch);
-		On(LobbyUi.EvReloadMap, lobby.HandleRematch);
 
 		panel.On(LobbyUi.EvSelectTarget, e =>
 		{

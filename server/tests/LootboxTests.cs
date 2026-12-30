@@ -20,6 +20,7 @@ public static class LootboxTests
 		TestRerolls();
 		TestLobbyConfiguration();
 		TestShopLifecycle();
+		TestNewOwner();
 		TestPanoramaUiTrees();
 		TestGameFiles();
 		Console.WriteLine("Passed all Lootbox catalog, transaction, lobby and UI tests.");
@@ -112,12 +113,25 @@ public static class LootboxTests
 		TestShopFrames();
 	}
 
+	private static void TestNewOwner()
+	{
+		var ledger = new LootboxLedger();
+		ledger.Get(1).AcceptedBoxPrices["upgrade_a"] = 800;
+		ledger.Move(1, 2);
+		ledger.Move(3, 2);
+		Assert(ledger.ResaleRefund(2, "upgrade_a") == 400 && ledger.ResaleRefund(1, "upgrade_a") == 0, "Items follow the hero to its new player");
+	}
+
 	private static void TestShopLifecycle()
 	{
 		var options = new ServerOptions(MatchTarget.Midtown, true, true);
 		var lobby = new LobbyState(new MatchSettings(MatchTarget.Midtown));
 		var runtime = new MatchRuntime(lobby, options);
 		Assert(lobby.TryEnableLootboxes(LootPool.StreetBrawl, BoxLayout.TypeAndTier, out _), "enable after map load");
+		lobby.WarmupRunning = true;
+		runtime.OnGameStateChanged(EGameState.GameInProgress);
+		Assert(runtime.Shop == null, "the warmup keeps the normal shop");
+		lobby.WarmupRunning = false;
 		runtime.OnGameStateChanged(EGameState.GameInProgress);
 		var shop = runtime.Shop;
 		Assert(shop?.Settings == lobby.Settings.Lootboxes, "shop uses final lobby settings");

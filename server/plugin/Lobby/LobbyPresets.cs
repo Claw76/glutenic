@@ -19,6 +19,7 @@ public sealed partial class LobbyState
 		if (!MayhemEnabled)
 			ClearOverrides();
 		RestoreRules(preset);
+		AllowWarmup();
 		message = $"{Settings.Title} on {Settings.Target.MapName}."
 			+ (Members.Any(m => m.MayhemOverrides.Count > 0) ? " Mayhem overrides of single players stay." : "");
 		return true;

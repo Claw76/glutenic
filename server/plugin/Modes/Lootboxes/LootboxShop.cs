@@ -103,6 +103,14 @@ public sealed class LootboxShop
 			_statusBySlot[slot] = status;
 	}
 
+	/// <summary>The items and an open offer belong to the hero, so they go to its new player.</summary>
+	internal void MoveOwner(ulong from, ulong to)
+	{
+		Ledger.Move(from, to);
+		if (_baselineItems.Remove(from, out var items))
+			_baselineItems[to] = items;
+	}
+
 	/// <summary>Unloading switched the client shop off. Switch it on, then redraw the shops players had open.</summary>
 	internal void Reopen(IEnumerable<int> slots)
 	{

@@ -66,7 +66,12 @@ internal sealed class MatchStarter(LobbyState state)
 	{
 		foreach (var member in state.GetAssignedMembers())
 			if (member.Hero is { } hero && Players.IsConnected(member.Slot) && Players.FromSlot(member.Slot) is { } controller)
+			{
 				ApplyHero(controller, member, hero, onlyRepair: true);
+				// Street Brawl hands out souls and items by round.
+				if (!state.Settings.UsesDraft && controller.GetHeroPawn() is { IsValid: true } pawn)
+					Wallet.ResetForStart(pawn, member.Name);
+			}
 	}
 
 	/// <summary>
@@ -74,7 +79,7 @@ internal sealed class MatchStarter(LobbyState state)
 	/// dash/stamina, zipline) rebuilt synchronously from VData, so a pre-match team change or lobby
 	/// spawn can never leave the hero inert with blank ability slots.
 	/// </summary>
-	private static void ApplyHero(CCitadelPlayerController controller, LobbyMember member, Heroes hero, bool onlyRepair = false)
+	internal static void ApplyHero(CCitadelPlayerController controller, LobbyMember member, Heroes hero, bool onlyRepair = false)
 	{
 		int team = (int)member.Team;
 		if (controller.TeamNum != team || (onlyRepair && controller.GetHeroPawn() is { IsValid: true } current && current.TeamNum != team))
@@ -97,11 +102,14 @@ internal sealed class MatchStarter(LobbyState state)
 		if (Server.IsChangingLevel || !GameRules.IsValid || GameRules.GameState != EGameState.GameInProgress
 			|| player.IsBot || state.GetMember(player.Slot) is not { } member)
 			return;
-		if (player.TeamNum is 2 or 3)
+		// Someone whose hero was taken over still has a team, but nothing to play.
+		if (player.TeamNum is 2 or 3 && player.GetHeroPawn() is { IsValid: true })
 		{
 			Chat.PrintToChat(player, "[Lobby] Only spectators can join mid-match.");
 			return;
 		}
+		if (string.IsNullOrWhiteSpace(heroQuery) && state.FreePlace(team) is { } free && TryTakeOver(player, member, free))
+			return;
 		Heroes? hero = string.IsNullOrWhiteSpace(heroQuery) ? member.Hero :
 			heroQuery.Equals("random", StringComparison.OrdinalIgnoreCase) ? LobbyHeroes.RandomHero(Random.Shared).Hero :
 			LobbyHeroes.Find(heroQuery)?.Hero;
@@ -118,6 +126,76 @@ internal sealed class MatchStarter(LobbyState state)
 		ConfirmLateJoin(member, timer);
 		player.ChangeTeam((int)team, keepHero: true);
 		player.SelectHero(hero.Value);
+	}
+
+	/// <summary>Raised with the Steam IDs of the old and the new player of a hero.</summary>
+	public event Action<ulong, ulong>? OwnerChanged;
+
+	/// <summary>Someone who left keeps their controller and hero on the server, but slots are reused.</summary>
+	private static CCitadelPlayerController? FindLeft(ulong steamId, int except) => steamId == 0 ? null
+		: Players.GetAllControllers().FirstOrDefault(c => c.IsValid && c.Slot != except && c.PlayerSteamId == steamId
+			&& !Players.IsConnected(c.Slot) && c.GetHeroPawn() is { IsValid: true });
+
+	private bool TryTakeOver(CCitadelPlayerController player, LobbyMember member, LobbyMember away) =>
+		TryTakeOver(player, member, away, FindLeft(away.SteamId, player.Slot));
+
+	/// <summary>Returns false when the player should join with a new hero instead.</summary>
+	internal bool TryTakeOver(CCitadelPlayerController player, LobbyMember member, LobbyMember away, CCitadelPlayerController? from)
+	{
+		if (from is not { } left)
+		{
+			// Nothing is on the map, for example because they never loaded in. The row is free for a new hero.
+			state.DropPlace(away);
+			return false;
+		}
+		if (!state.TryTakePlace(player.Slot, away, out string message) || !player.TakeOverHero(left))
+		{
+			Chat.PrintToChat(player, "[Lobby] The hero could not be taken over.");
+			if (member.IsAssigned)
+				state.TryJoinTeam(player.Slot, LobbyTeam.Spectator, -1, out _);
+			return true;
+		}
+		OwnerChanged?.Invoke(away.SteamId, member.SteamId);
+		if (player.GetHeroPawn() is { IsValid: true } pawn)
+			member.Hero = pawn.HeroID;
+		Chat.PrintToChatAll($"[Lobby] {message} Hero: {member.Hero?.ToDisplayName()}.");
+		Console.WriteLine($"[BrawlLobby] Takeover slot={player.Slot} from slot={left.Slot} team={player.TeamNum} hero={member.Hero}");
+		return true;
+	}
+
+	/// <summary>
+	/// Someone came back to their place, but the engine did not give them their hero: they got another slot,
+	/// or the match started without them.
+	/// </summary>
+	public void ReturnToPlace(CCitadelPlayerController player, LobbyMember member, ITimer timer)
+	{
+		member.WantsPlace = false;
+		if (FindLeft(member.SteamId, player.Slot) is { } left && player.TakeOverHero(left)
+			&& state.TryRestoreSide(member, player.TeamNum))
+		{
+			if (player.GetHeroPawn() is { IsValid: true } pawn)
+				member.Hero = pawn.HeroID;
+			Console.WriteLine($"[BrawlLobby] Returned slot={player.Slot} to the hero from slot={left.Slot}");
+			return;
+		}
+		if (member.PreviousTeam is LobbyTeam.Amber or LobbyTeam.Sapphire)
+			LateJoin(player, member.PreviousTeam, member.Hero is { } hero ? hero.ToDisplayName() : "", timer);
+	}
+
+	/// <summary>Someone who joins later gets what the others earned on average. Street Brawl gives items by round.</summary>
+	private void CatchUp(LobbyMember member, CCitadelPlayerController player, CCitadelPlayerPawn pawn)
+	{
+		if (state.Settings.UsesDraft)
+			return;
+		var others = Players.GetAll().Where(c => c.Slot != player.Slot && state.GetMember(c.Slot) is { IsAssigned: true, JoinPending: false }).ToList();
+		var team = others.Where(c => state.GetMember(c.Slot)!.Team == member.Team).ToList();
+		var compared = state.Settings.EveryoneAlone || team.Count == 0 ? others : team;
+		int souls = Wallet.CatchUp([.. compared.Select(c => c.PlayerDataGlobal.GoldNetWorth)], player.PlayerDataGlobal.GoldNetWorth);
+		if (souls == 0)
+			return;
+		pawn.ModifyCurrency(ECurrencyType.EGold, souls, ECurrencySource.ETeamBonus);
+		Chat.PrintToChat(player, $"[Lobby] You get {souls} souls to catch up with the others.");
+		Console.WriteLine($"[BrawlLobby] Catch-up slot={player.Slot} souls={souls}");
 	}
 
 	/// <summary>
@@ -137,6 +215,7 @@ internal sealed class MatchStarter(LobbyState state)
 			if (current.TeamNum == team && current.GetHeroPawn() is { IsValid: true } pawn &&
 				pawn.TeamNum == team && pawn.HeroID == member.Hero && HasCoreAbilities(pawn))
 			{
+				CatchUp(member, current, pawn);
 				Chat.PrintToChatAll($"[Lobby] {member.Name} joined {state.TeamDisplayName(member.Team)}. Hero: {pawn.HeroID.ToDisplayName()}.");
 				return;
 			}

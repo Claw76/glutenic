@@ -95,6 +95,12 @@ public sealed partial class Plugin
 	[Command("rematch", "end", "endgame", "resetlobby", Description = "End the match and return everyone to the Custom Match lobby")]
 	public void CmdRematch(Caller caller) => _lobby.HandleRematch(caller);
 
+	[Command("ff", "forfeit", "surrender", Description = "Vote to give up the match. More than half of your team must agree")]
+	public void CmdForfeit(CCitadelPlayerController caller) => _lobby.HandleForfeit(caller);
+
+	[Command("warmup", Permission = LobbyController.VariantConfigPermission, Description = "Admin: toggle the warmup before the match")]
+	public void CmdWarmup(Caller caller) => _lobby.Settings.Rule(caller, "warmup");
+
 	[Command("host", Description = "Show the lobby host, or hand the role over (/host <player name or #slot>)")]
 	public void CmdHost(Caller caller, params string[] player) => _lobby.HandleHost(caller, string.Join(' ', player));
 
@@ -144,7 +150,7 @@ public sealed partial class Plugin
 	public void CmdSource(Caller caller) => caller.Reply(SourceCode.Describe());
 
 	[Command("reloadstatus", ServerOnly = true, ConsoleOnly = true, Description = "Say whether the plugin can be hot-reloaded now without losing state")]
-	public void CmdReloadStatus(Caller caller) => caller.Reply(HotReload.Describe(_lobby.Phase));
+	public void CmdReloadStatus(Caller caller) => caller.Reply(HotReload.Describe(_lobby.Phase, _lobby.State.Pending != null));
 
 	[Command("invite", ServerOnly = true, ConsoleOnly = true, Description = "Show the invite code, or why there is none yet")]
 	public void CmdInvite(Caller caller)

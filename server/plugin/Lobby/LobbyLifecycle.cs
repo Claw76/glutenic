@@ -19,7 +19,7 @@ public static class LobbyLifecycle
 	public const float MatchStartCountdownSeconds = 5f;
 
 	public static bool ShouldAllowGameStateChange(
-		LobbyPhase phase, EGameState currentState, EGameState newState)
+		LobbyPhase phase, EGameState currentState, EGameState newState, bool warmup = false)
 	{
 		// Prevent clients from auto-disconnecting on End during a rematch reload.
 		if (newState == EGameState.End)
@@ -27,6 +27,10 @@ public static class LobbyLifecycle
 
 		if (phase != LobbyPhase.Lobby)
 			return true;
+
+		// The warmup is a round that nobody can finish. The map reloads after it.
+		if (warmup)
+			return currentState == EGameState.PreGameWait && newState == EGameState.GameInProgress;
 
 		// Let WaitingForPlayersToJoin -> HeroSelection -> MatchIntro -> WaitForMapToLoad -> PreGameWait
 		// advance so clients mount the live HUD, then hold in PreGameWait until Start Match.
@@ -53,8 +57,8 @@ public static class LobbyLifecycle
 	/// at 0 and timed Normal-mode map spawns (neutrals, breakables, vaults) do not tick
 	/// before Start Match.
 	/// </summary>
-	public static bool ShouldHoldPreGameClock(LobbyPhase phase, EGameState gameState) =>
-		phase == LobbyPhase.Lobby && gameState == EGameState.PreGameWait;
+	public static bool ShouldHoldPreGameClock(LobbyPhase phase, EGameState gameState, bool warmup = false) =>
+		phase == LobbyPhase.Lobby && (gameState == EGameState.PreGameWait || warmup && gameState == EGameState.GameInProgress);
 
 	/// <summary>
 	/// Normal matches (Midtown and Harbor) start through MatchIntro + PreGameWait

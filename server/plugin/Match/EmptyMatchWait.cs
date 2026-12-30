@@ -5,7 +5,7 @@
 /// </summary>
 public sealed class EmptyMatchWait
 {
-	public const long GraceMs = 90_000;
+	public const long GraceMs = 180_000;
 
 	/// <summary>When the match ends, or null while nobody is missing. A hot reload keeps it.</summary>
 	public long? Deadline { get; private set; }

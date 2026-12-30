@@ -69,6 +69,7 @@ def check_brawl(name: str) -> None:
     expect(name, "status", r"2 bots.*(?s:.*)PreGameWait", timeout=50)
     expect(name, "dw_reloadstatus", r"ready schema=\d+ phase=Lobby")
     for command in (
+        "dw_warmup",
         "dw_probe_seat",
         "dw_variants amber vanilla",
         "dw_rarecorruption",
@@ -102,6 +103,7 @@ def check_normal(name: str) -> None:
     expect(name, "status", r"2 bots.*(?s:.*)PreGameWait", timeout=50)
     expect(name, "dw_reloadstatus", r"ready schema=\d+ phase=Lobby")
     for command in (
+        "dw_warmup",
         "dw_probe_seat",
         "dw_mayhem on",
         "dw_probe_seat",

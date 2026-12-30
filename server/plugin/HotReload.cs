@@ -36,12 +36,12 @@ internal static class HotReload
 	private const string Slot = "Glutenic.HotReload";
 
 	/// <summary>Why a reload could lose state now, or null when it is safe.</summary>
-	public static string? Blocker(LobbyPhase phase) =>
+	public static string? Blocker(LobbyPhase phase, bool startPending = false) =>
 		Server.IsChangingLevel || !GameRules.IsValid ? "map is loading"
-		: phase == LobbyPhase.Starting ? "match is starting"
+		: phase == LobbyPhase.Starting || startPending ? "match is starting"
 		: null;
 
-	public static string Describe(LobbyPhase phase) => Blocker(phase) is { } reason
+	public static string Describe(LobbyPhase phase, bool startPending = false) => Blocker(phase, startPending) is { } reason
 		? $"[Reload] blocked schema={Schema} reason={reason}"
 		: $"[Reload] ready schema={Schema} phase={phase}";
 

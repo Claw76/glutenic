@@ -20,6 +20,14 @@ public sealed partial class Plugin
 			+ $" phase={_lobby.Phase} changing={Server.IsChangingLevel} deadline={_lobby.EmptyMatch.Deadline ?? 0} end");
 	}
 
+	[Command("probe_warmup_off", ServerOnly = true, ConsoleOnly = true)]
+	public void ProbeWarmupOff(Caller caller)
+	{
+		if (_lobby.State.Warmup)
+			_lobby.State.TryToggleRule("warmup");
+		caller.Reply($"[EmptyProbe] warmup {(_lobby.State.Warmup ? "ON" : "OFF")}");
+	}
+
 	[Command("probe_player", ServerOnly = true, ConsoleOnly = true)]
 	public void ProbePlayer(Caller caller, string action)
 	{
