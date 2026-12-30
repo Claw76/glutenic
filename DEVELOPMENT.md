@@ -3,7 +3,7 @@
 Set up a Linux server first, as described in [HOSTING.md](HOSTING.md#host-on-linux). Run
 `mise run check` before every commit.
 
-Compatibility pins live in [compat.json](compat.json): Deadlock build 6965, the Deadworks v0.6.10 release image digest, bootstrap v9, OpenTunnel commit and launcher version. The server and SDK use the same release image.
+Compatibility pins live in [compat.json](compat.json): Deadlock build 6965, the Deadworks v0.6.11 release image digest, bootstrap v9, OpenTunnel commit and launcher version. The server and SDK use the same release image.
 
 ## Folders
 

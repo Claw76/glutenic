@@ -27,8 +27,19 @@ jobs:
         with:
           workspaces: launcher
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # Restore the SHA-pinned client bootstrap when available; only main writes the cache.
+      - id: bootstrap-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .local/client-mod
+          key: dw-bootstrap-${{ hashFiles('compat.json') }}
       - run: mise run check
       - run: mise x cargo-deny@0.22.3 -- cargo-deny --manifest-path launcher/Cargo.toml check
+      - if: github.ref == 'refs/heads/main' && steps.bootstrap-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .local/client-mod
+          key: dw-bootstrap-${{ hashFiles('compat.json') }}
 
   windows:
     runs-on: windows-2025

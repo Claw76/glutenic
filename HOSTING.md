@@ -12,7 +12,7 @@ copying them, so the folder needs about 1.5 GB. Your own Deadlock is only read, 
 
 1. Create a folder for the server on the same drive as Deadlock, but outside your Steam library,
    for example `C:\GlutenicServer`. The drive must use NTFS, which is normal on Windows.
-2. Unpack [Deadworks v0.6.10](https://github.com/Deadworks-net/deadworks/releases/tag/v0.6.10)
+2. Unpack [Deadworks v0.6.11](https://github.com/Deadworks-net/deadworks/releases/tag/v0.6.11)
    into it. Use exactly this version.
 3. Unpack `glutenic-server-windows-x86_64.zip` into it.
 4. Install the [.NET 10 Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0).
