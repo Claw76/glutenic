@@ -400,7 +400,7 @@ public sealed partial class LobbyState
 				member.PlaceUntil = Now() + PlaceMs;
 			}
 		_botPlaces.Clear();
-		_botPlaces.AddRange(GetAssignedMembers().Where(m => m.IsBot));
+		_botPlaces.AddRange(GetAssignedMembers().Concat(GetSpectators()).Where(m => m.IsBot));
 		if (!_members.Values.Any(IsChosenHost))
 			_chosenHost = 0;
 		// Someone who left too long ago keeps overrides and seniority, but no place.
@@ -495,16 +495,17 @@ public sealed partial class LobbyState
 		if (Settings.FreeForAll != null && member.PreviousTeam is LobbyTeam.Amber or LobbyTeam.Sapphire)
 		{
 			var previous = member.PreviousTeam;
-			return TryJoinTeam(member.Slot, previous, -1, out _)
+			return TryJoinTeam(member.Slot, previous, RowFor(member, previous), out _)
 				|| TryJoinTeam(member.Slot, previous == LobbyTeam.Amber ? LobbyTeam.Sapphire : LobbyTeam.Amber, -1, out _);
 		}
 		if (combatTeam < SoloTeams.First)
-			return TryJoinTeam(member.Slot, (LobbyTeam)combatTeam, -1, out _);
+			return TryJoinTeam(member.Slot, (LobbyTeam)combatTeam, RowFor(member, (LobbyTeam)combatTeam), out _);
 		var side = member.PreviousTeam == LobbyTeam.Sapphire ? LobbyTeam.Sapphire : LobbyTeam.Amber;
-		return TryJoinTeam(member.Slot, side, -1, out _)
+		return TryJoinTeam(member.Slot, side, RowFor(member, side), out _)
 			|| TryJoinTeam(member.Slot, side == LobbyTeam.Amber ? LobbyTeam.Sapphire : LobbyTeam.Amber, -1, out _);
 	}
 
+	public const string ReturnsSoon = "Your place is still yours. You get your hero back in a moment.";
 	public const string NoLateJoin = "Nobody can join a running Battle Royale.";
 
 	public bool TryLateJoin(int slot, LobbyTeam team, Heroes hero, out string message)
@@ -513,12 +514,17 @@ public sealed partial class LobbyState
 		if (Phase != LobbyPhase.InMatch || team is not (LobbyTeam.Amber or LobbyTeam.Sapphire)
 			|| GetMember(slot) is not { IsAssigned: false, IsBot: false } member || !LobbyHeroes.IsPlayable(hero))
 			return false;
+		if (member.WantsPlace)
+		{
+			message = ReturnsSoon;
+			return false;
+		}
 		if (Settings.BattleRoyale != null)
 		{
 			message = NoLateJoin;
 			return false;
 		}
-		if (!TryJoinTeam(slot, team, -1, out message))
+		if (!TryJoinTeam(slot, team, RowFor(member, team), out message))
 		{
 			if (DescribeReserved(team) is { } reserved)
 				message += " " + reserved;
@@ -526,7 +532,6 @@ public sealed partial class LobbyState
 				message = $"{TeamDisplayName(team)} is full. Use /{team.ToString().ToLowerInvariant()} without a hero to take over {free.Name}'s {free.Hero?.ToDisplayName()}.";
 			return false;
 		}
-		member.WantsPlace = false;
 		member.Hero = hero;
 		member.HeroBeforePicker = null;
 		return true;

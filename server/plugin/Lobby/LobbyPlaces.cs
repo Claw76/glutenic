@@ -1,3 +1,5 @@
+using DeadworksManaged.Api;
+
 /// <summary>
 /// Someone who leaves keeps their team, row and hero for a while, so a crash does not cost them the match.
 /// All times come from <see cref="Now"/>, which goes on during a hot reload.
@@ -24,30 +26,45 @@ public sealed partial class LobbyState
 	internal LobbyMember? FreePlace(LobbyTeam team) => Phase != LobbyPhase.InMatch || !CanTakeOver ? null
 		: _returning.Values.Where(m => m.Team == team && m.IsAssigned && !IsReserved(m)).OrderBy(m => m.PlaceUntil).FirstOrDefault();
 
-	/// <summary>Leavers whose time just ran out. Returns each of them once.</summary>
+	/// <summary>Someone who is loading back in keeps their place until they are in the game or give up again.</summary>
+	internal void KeepWhileLoading(ulong steamId)
+	{
+		if (Phase == LobbyPhase.InMatch && _returning.TryGetValue(steamId, out var away) && away is { IsAssigned: true, PlaceAnnounced: false })
+			away.PlaceUntil = Math.Max(away.PlaceUntil, Now() + PlaceMs);
+	}
+
+	/// <summary>Leavers whose time just ran out. Returns each of them once. A Battle Royale has nothing to offer.</summary>
 	internal List<LobbyMember> TakeExpiredPlaces()
 	{
-		var expired = Phase != LobbyPhase.InMatch || !CanTakeOver ? []
+		var expired = Phase != LobbyPhase.InMatch || Settings.BattleRoyale != null ? []
 			: _returning.Values.Where(m => m.IsAssigned && !IsReserved(m) && !m.PlaceAnnounced).ToList();
 		foreach (var away in expired)
 			away.PlaceAnnounced = true;
 		return expired;
 	}
 
-	/// <summary>Seats a spectator in a free place. The previous owner can only come back as a spectator.</summary>
-	internal bool TryTakePlace(int slot, LobbyMember away, out string message)
+	/// <summary>Whether a spectator may take this place. Changes nothing, so the leaver keeps it if the engine refuses.</summary>
+	internal bool CanTakePlace(int slot, LobbyMember away, out string message)
 	{
 		message = "Only spectators can take over a hero.";
-		if (Phase != LobbyPhase.InMatch || GetMember(slot) is not { IsAssigned: false, IsBot: false } member)
+		if (Phase != LobbyPhase.InMatch || GetMember(slot) is not { IsAssigned: false, IsBot: false, WantsPlace: false })
 			return false;
 		if (!_returning.ContainsValue(away) || FreePlace(away.Team) == null || IsReserved(away))
 		{
 			message = "That place is no longer free.";
 			return false;
 		}
+		message = "";
+		return true;
+	}
+
+	/// <summary>Seats a spectator in a free place. The previous owner can only come back as a spectator.</summary>
+	internal bool TryTakePlace(int slot, LobbyMember away, out string message)
+	{
+		if (!CanTakePlace(slot, away, out message) || GetMember(slot) is not { } member)
+			return false;
 		(member.Team, member.TeamRow, member.Hero) = (away.Team, away.TeamRow, away.Hero);
 		member.HeroBeforePicker = null;
-		member.WantsPlace = false;
 		Vacate(away);
 		message = $"{member.Name} takes over from {away.Name}.";
 		return true;
@@ -83,6 +100,8 @@ public sealed partial class LobbyState
 	private void ReseatReserved()
 	{
 		_botPlaces.Clear();
+		// The phase is still Lobby, where GetTeamSlots leaves out everyone who is away.
+		var teams = new[] { LobbyTeam.Amber, LobbyTeam.Sapphire }.ToDictionary(t => t, GetTeamSlots);
 		foreach (var (id, away) in _returning.ToList())
 		{
 			if (!IsReserved(away) || !away.Hero.HasValue)
@@ -90,17 +109,23 @@ public sealed partial class LobbyState
 				_returning.Remove(id);
 				continue;
 			}
-			var (team, row) = (away.Team, away.TeamRow);
-			away.Team = LobbyTeam.Unassigned;
-			var rows = GetTeamSlots(team);
+			var (rows, row) = (teams[away.Team], away.TeamRow);
 			if (row < 0 || row >= rows.Length || rows[row] != null)
 				row = Array.IndexOf(rows, null);
 			if (row < 0)
 				_returning.Remove(id);
 			else
-				(away.Team, away.TeamRow) = (team, row);
+				rows[away.TeamRow = row] = away;
 		}
 	}
+
+	/// <summary>The row that waits for someone who came back, if this is their team.</summary>
+	private int RowFor(LobbyMember member, LobbyTeam team) =>
+		team == member.PreviousTeam && member.ReturnRow < MaxTeamSize ? member.ReturnRow : -1;
+
+	/// <summary>Heroes that can be on the next map. A map change disconnects everyone before the game asks for them.</summary>
+	internal IEnumerable<Heroes> HeroesInUse() => _members.Values.Concat(_returning.Values).Concat(_botPlaces)
+		.Where(m => m is { IsAssigned: true, Hero: not null }).Select(m => m.Hero!.Value).Distinct();
 
 	private void SeatReturningBot(LobbyMember bot)
 	{

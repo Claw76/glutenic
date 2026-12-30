@@ -14,6 +14,10 @@ internal sealed class SavedSession
 	public List<int> OpenLobbies { get; set; } = [];
 	/// <summary>See <see cref="EmptyMatchWait"/>. The clock belongs to the process, so it goes on after a reload.</summary>
 	public long? EmptyMatchDeadline { get; set; }
+	/// <summary>When each player voted to give up, by Steam ID.</summary>
+	public Dictionary<ulong, long> ForfeitVotes { get; set; } = [];
+	/// <summary>Who already fights in the warmup, by slot.</summary>
+	public Dictionary<int, SavedFighter> Fighters { get; set; } = [];
 	public SavedMatch Match { get; set; } = new();
 }
 

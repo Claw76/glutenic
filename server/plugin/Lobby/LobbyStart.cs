@@ -47,9 +47,19 @@ public sealed partial class LobbyState
 		AllowWarmup();
 	}
 
+	/// <summary>The engine could not change the map, so everyone is still here.</summary>
+	internal void MapChangeFailed()
+	{
+		foreach (var member in _members.Values)
+			if (_returning.GetValueOrDefault(member.SteamId) == member)
+				_returning.Remove(member.SteamId);
+		_botPlaces.Clear();
+		CancelPendingStart();
+	}
+
 	private void AllowWarmup()
 	{
-		if (!WarmupRunning)
+		if (!WarmupRunning && Phase == LobbyPhase.Lobby)
 			WarmupMap = Warmup && LoadedRules == MatchRules.Normal;
 	}
 
@@ -60,7 +70,7 @@ public sealed partial class LobbyState
 			return [];
 		var here = _members.Values.Select(m => m.SteamId).ToHashSet();
 		return [.. pending.Expected.Where(id => !here.Contains(id))
-			.Select(id => _returning.GetValueOrDefault(id)?.Name ?? "a player").Concat(_botPlaces.Select(b => b.Name))];
+			.Select(id => _returning.GetValueOrDefault(id)?.Name ?? "a player").Concat(_botPlaces.Where(b => b.IsAssigned).Select(b => b.Name))];
 	}
 
 	/// <summary>Whoever is still missing at the deadline keeps their reserved place in the match.</summary>

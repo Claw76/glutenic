@@ -55,13 +55,17 @@ def reloader(name: str) -> tuple[Callable[[bytes], None], bytes, bytes]:
     return reload, live.read_bytes(), NEW.read_bytes()
 
 
-def finish(name: str) -> None:
-    logs = hot_reload._logs(name, "1h")
+def map_loads(name: str) -> int:
     # Also counts map changes, which the engine does not log as a host activation.
-    loads = logs.count("[BrawlLobby] New map startup")
+    return hot_reload._logs(name, "1h").count("[BrawlLobby] New map startup")
+
+
+def finish(name: str, expected: int) -> None:
+    logs = hot_reload._logs(name, "1h")
+    loads = map_loads(name)
     errors = re.findall(r"\[(?:Mayhem|BrawlVariants)\] \w*(?:Error|Exception).*|Unhandled.*|AccessViolation.*", logs)
-    if loads != 1 or errors:
-        raise SystemExit(f"map loads={loads} errors={errors[:3]}")
+    if loads != expected or errors:
+        raise SystemExit(f"map loads={loads}, expected {expected} errors={errors[:3]}")
 
 
 def check_brawl(name: str) -> None:
@@ -76,7 +80,9 @@ def check_brawl(name: str) -> None:
         "dw_start",
     ):
         console(name, *command.split())
-    expect(name, "dw_reloadstatus", r"ready schema=\d+ phase=InMatch")
+    # The lobby map has Normal rules for the warmup, so Street Brawl loads the map first.
+    expect(name, "dw_reloadstatus", r"ready schema=\d+ phase=InMatch", timeout=90)
+    loads = map_loads(name)
     expect(name, "dw_probe_items", "items ok=True")
     time.sleep(1)
     before = state(name)
@@ -94,7 +100,7 @@ def check_brawl(name: str) -> None:
         raise SystemExit("Corruption rolls were forgotten")
     if (after["build"], after["saved"]["Lobby"]) != ("new", before["saved"]["Lobby"]):
         raise SystemExit(f"Street Brawl lobby changed: {after}")
-    finish(name)
+    finish(name, loads)
     print("PASS Street Brawl items, corruption rolls and variants")
 
 
@@ -171,7 +177,7 @@ def check_normal(name: str) -> None:
     if "Ok = True" not in decline:
         raise SystemExit(decline[-600:])
     print("PASS restored offer can be declined")
-    finish(name)
+    finish(name, 1)
     print("PASS one map load, no gameplay errors")
 
 

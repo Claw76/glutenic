@@ -50,6 +50,11 @@ public sealed partial class Plugin
 	private static CCitadelPlayerPawn Pawn(int slot) => Bot(slot).GetHeroPawn() is { IsValid: true } pawn ? pawn
 		: throw new InvalidOperationException($"slot {slot} has no hero");
 	private static int Gold(int slot) => Pawn(slot).GetCurrency(ECurrencyType.EGold);
+	private static void GiveItem(int slot) => Require(
+		Pawn(slot).AddItem(LootboxCatalog.Items.First().Name, enhanced: false, corrupted: false) is { IsValid: true }, $"no item for slot {slot}");
+	/// <summary>Independent of the list in SoloTeams, so an entry that is missing there shows up here.</summary>
+	private static string Npcs() => string.Join(',', Entities.All.Where(e => e.IsValid && e.DesignerName?.StartsWith("npc_") == true)
+		.GroupBy(e => e.DesignerName).OrderBy(g => g.Key).Select(g => $"{g.Key}:{g.Count()}"));
 	private static List<CBaseEntity> Units(string name) => [.. Entities.ByDesignerName(name).Where(e => e.IsValid && e.IsAlive)];
 	private static bool ShopAnywhere => ConVar.Find("citadel_allow_purchasing_anywhere")!.GetBool();
 	private static bool Ready => !Server.IsChangingLevel && GameRules.IsValid && GameRules.GameState == EGameState.PreGameWait;
@@ -96,7 +101,7 @@ public sealed partial class Plugin
 
 		// ─── Start with Normal rules ───
 		string before = string.Join(" | ", _slots.Take(Fighters).Select(Describe));
-		Pawn(_slots[0]).AddItem("upgrade_sprint_booster", enhanced: false, corrupted: false);
+		GiveItem(_slots[0]);
 		Server.ExecuteCommand("dw_start");
 		foreach (double wait in Until(() => Server.IsChangingLevel || State.Pending != null, 5, "The reload"))
 			yield return wait;
@@ -130,7 +135,7 @@ public sealed partial class Plugin
 				waves.Add((int)GameRules.GameClock);
 			yield return 0.5;
 		}
-		Log($"MEASURE waves at {string.Join(',', waves)}");
+		Log($"MEASURE waves at {string.Join(',', waves)} npcs={Npcs()}");
 		Require(waves.Count >= 4 && waves[0] <= 5, "the waves stopped");
 		Log("CASE waves_continue=ok");
 
@@ -174,6 +179,32 @@ public sealed partial class Plugin
 		foreach (double wait in Until(() => _lobby.Phase == LobbyPhase.PostGame, 20, "The end of Street Brawl after /ff"))
 			yield return wait;
 		Log("CASE brawl_forfeit=ok");
+
+		// ─── Without a warmup the map does not reload, so the start itself must take things away ───
+		foreach (double wait in Until(() => Ready && _lobby.Phase == LobbyPhase.Lobby && State.Members.Count(m => m.IsBot) == 4, 90, "The last lobby"))
+			yield return wait;
+		Server.ExecuteCommand("dw_warmup");
+		Server.ExecuteCommand("dw_mode normal");
+		yield return 1;
+		Require(State is { Warmup: false, WarmupRunning: false, NeedsReload: false, Settings.UsesDraft: false }, "the lobby needs a reload");
+		Seat();
+		foreach (int slot in _slots.Take(Fighters))
+		{
+			var member = State.GetMember(slot)!;
+			MatchStarter.ApplyHero(Bot(slot), member, member.Hero!.Value);
+		}
+		yield return 3;
+		GiveItem(_slots[0]);
+		Wallet.Set(Pawn(_slots[0]), 9000);
+		nint rules = GameRules.Pointer;
+		Server.ExecuteCommand("dw_start");
+		foreach (double wait in Until(() => _lobby.Phase == LobbyPhase.InMatch, 30, "The start without a warmup"))
+			yield return wait;
+		yield return 1;
+		var direct = _slots.Take(Fighters).ToList();
+		Log($"MEASURE direct start souls={string.Join(',', direct.Select(Gold))} items={string.Join(',', direct.Select(s => ItemSlots.Owned(Pawn(s)).Count))}");
+		Require(GameRules.Pointer == rules && direct.All(s => Gold(s) == Wallet.StartingSouls && ItemSlots.Owned(Pawn(s)).Count == 0), "unequal direct start");
+		Log("CASE start_without_warmup=ok");
 		Log("=== DONE ===");
 	}
 
@@ -199,8 +230,9 @@ public sealed partial class Plugin
 		yield return 5;
 		var heroes = _slots.Take(Fighters).ToList();
 		Log($"MEASURE warmup {string.Join(" | ", heroes.Select(s => $"{Describe(s)} alive={Pawn(s).IsAlive} gold={Gold(s)} level={Bot(s).PlayerDataGlobal.Level} at={Pawn(s).Position}"))}");
-		Require(heroes.All(s => Pawn(s).IsAlive && Gold(s) >= 10_000) && ShopAnywhere, $"not equipped, shop={ShopAnywhere}");
+		Require(heroes.All(s => Pawn(s).IsAlive && Gold(s) >= 50_000) && ShopAnywhere, $"not equipped, shop={ShopAnywhere}");
 		Require(!Entities.All.Any(e => e.IsValid && SoloTeams.IsObjective(e.DesignerName)), "objectives in the warmup");
+		Log($"MEASURE warmup npcs={Npcs()}");
 		Require(Bot(_slots[Fighters]).GetHeroPawn() is not { IsValid: true }, "the spectator still has a hero");
 
 		// A real hit from the other team, outside the bases.
@@ -244,14 +276,18 @@ public sealed partial class Plugin
 		AsHumans();
 		int gone = _slots[2], watcher = _slots[3];
 		Wallet.Set(Pawn(gone), 7000);
-		Pawn(gone).AddItem("upgrade_sprint_booster", enhanced: false, corrupted: false);
+		GiveItem(gone);
 		uint hero = Pawn(gone).EntityHandle;
 		int items = ItemSlots.Owned(Pawn(gone)).Count;
 		var place = State.GetMember(gone)!;
 		State.RemoveMember(gone);
 		place.PlaceUntil = 0;
 		Require(items > 0 && State.FreePlace(LobbyTeam.Sapphire) == place, "no free place");
-		Require(new MatchStarter(State).TryTakeOver(Bot(watcher), State.GetMember(watcher)!, place, Bot(gone)), "takeover refused");
+		// FindLeft needs someone who really left, so only a playtest covers it.
+		(ulong From, ulong To) moved = default;
+		_lobby.OwnerChanged += (from, to) => moved = (from, to);
+		Require(_lobby.Starter.TryTakeOver(Bot(watcher), State.GetMember(watcher)!, place, Bot(gone)), "takeover refused");
+		Require(moved == (place.SteamId, State.GetMember(watcher)!.SteamId), "the shop was not told about the new owner");
 		yield return 2;
 		var pawn = Pawn(watcher);
 		Log($"MEASURE takeover {Describe(watcher)} pawn={pawn.EntityHandle == hero} gold={Gold(watcher)} items={ItemSlots.Owned(pawn).Count}; old {Describe(gone)}");
@@ -265,12 +301,13 @@ public sealed partial class Plugin
 		var back = State.AddOrUpdateMember(gone, place.SteamId, place.Name, false, 0);
 		Require(!back.IsAssigned && !back.WantsPlace, "the old place came back");
 		Require(State.TryLateJoin(gone, LobbyTeam.Amber, Heroes.Atlas, out string message), message);
-		new MatchStarter(State).ConfirmLateJoin(back, Timer);
+		_lobby.Starter.ConfirmLateJoin(back, Timer);
 		Bot(gone).ChangeTeam((int)LobbyTeam.Amber, keepHero: true);
 		Bot(gone).SelectHero(Heroes.Atlas);
 		yield return 5;
 		Log($"MEASURE late join {Describe(gone)} gold={Gold(gone)} networth={Bot(gone).PlayerDataGlobal.GoldNetWorth} others={Bot(_slots[0]).PlayerDataGlobal.GoldNetWorth}");
-		Require(back.Team == LobbyTeam.Amber && Gold(gone) > 5000, "no souls to catch up");
+		Require(back.Team == LobbyTeam.Amber && Gold(gone) > 5000
+			&& Bot(gone).PlayerDataGlobal.GoldNetWorth >= 0.9 * Bot(_slots[0]).PlayerDataGlobal.GoldNetWorth, "did not catch up with the team");
 		Log("CASE catch_up=ok");
 	}
 }

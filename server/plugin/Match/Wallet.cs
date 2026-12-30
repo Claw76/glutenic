@@ -19,11 +19,10 @@ internal static class Wallet
 	public static void ResetForStart(CCitadelPlayerPawn pawn, string name)
 	{
 		var items = ItemSlots.Owned(pawn);
-		foreach (string item in items)
-			pawn.RemoveItem(item);
+		int removed = items.Count(pawn.RemoveItem);
 		int before = pawn.GetCurrency(ECurrencyType.EGold);
 		Set(pawn, StartingSouls);
-		Console.WriteLine($"[BrawlLobby] Start souls {name}: {before} -> {pawn.GetCurrency(ECurrencyType.EGold)}, removed {items.Count} item(s)");
+		Console.WriteLine($"[BrawlLobby] Start souls {name}: {before} -> {pawn.GetCurrency(ECurrencyType.EGold)}, removed {removed}/{items.Count} item(s)");
 	}
 
 	/// <summary>What a late joiner gets to reach the average of the others.</summary>

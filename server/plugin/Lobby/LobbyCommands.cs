@@ -13,7 +13,7 @@ public sealed partial class Plugin
 
 	public override bool OnClientConnect(ClientConnectEvent args)
 	{
-		_lobby.OnClientConnect();
+		_lobby.OnClientConnect(args.SteamId);
 		return true;
 	}
 

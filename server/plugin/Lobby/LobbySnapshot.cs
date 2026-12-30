@@ -46,6 +46,7 @@ internal sealed class SavedMember
 	public bool JoinPending { get; set; }
 	public long PlaceUntil { get; set; }
 	public LobbyTeam PreviousTeam { get; set; }
+	public bool PlaceAnnounced { get; set; }
 	public bool WantsPlace { get; set; }
 	public int ReturnRow { get; set; } = -1;
 	public Dictionary<string, double> MayhemOverrides { get; set; } = [];
@@ -148,6 +149,7 @@ public sealed partial class LobbyState
 		JoinPending = member.JoinPending,
 		PlaceUntil = member.PlaceUntil,
 		PreviousTeam = member.PreviousTeam,
+		PlaceAnnounced = member.PlaceAnnounced,
 		WantsPlace = member.WantsPlace,
 		ReturnRow = member.ReturnRow,
 		MayhemOverrides = member.MayhemOverrides,
@@ -165,6 +167,7 @@ public sealed partial class LobbyState
 			JoinPending = saved.JoinPending,
 			PlaceUntil = saved.PlaceUntil,
 			PreviousTeam = saved.PreviousTeam,
+			PlaceAnnounced = saved.PlaceAnnounced,
 			WantsPlace = saved.WantsPlace,
 			ReturnRow = saved.ReturnRow,
 			MayhemTarget = saved.MayhemTarget,

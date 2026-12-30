@@ -62,16 +62,29 @@ internal sealed class MatchStarter(LobbyState state)
 		}
 	}
 
-	public void EnsurePickedHeroesApplied()
+	public void EnsurePickedHeroesApplied(ITimer timer)
 	{
 		foreach (var member in state.GetAssignedMembers())
 			if (member.Hero is { } hero && Players.IsConnected(member.Slot) && Players.FromSlot(member.Slot) is { } controller)
 			{
 				ApplyHero(controller, member, hero, onlyRepair: true);
 				// Street Brawl hands out souls and items by round.
-				if (!state.Settings.UsesDraft && controller.GetHeroPawn() is { IsValid: true } pawn)
-					Wallet.ResetForStart(pawn, member.Name);
+				if (!state.Settings.UsesDraft)
+					ResetWallet(member, hero, timer, tries: 10);
 			}
+	}
+
+	/// <summary>A hero that was just repaired can take a moment to appear.</summary>
+	private void ResetWallet(LobbyMember member, Heroes hero, ITimer timer, int tries)
+	{
+		if (state.Phase != LobbyPhase.InMatch || !ReferenceEquals(member, state.GetMember(member.Slot)) || !Players.IsConnected(member.Slot))
+			return;
+		if (Players.FromSlot(member.Slot)?.GetHeroPawn() is { IsValid: true } pawn && pawn.HeroID == hero && (tries == 0 || HasCoreAbilities(pawn)))
+			Wallet.ResetForStart(pawn, member.Name);
+		else if (tries > 0)
+			timer.Once(500.Milliseconds(), () => ResetWallet(member, hero, timer, tries - 1)).CancelOnMapChange();
+		else
+			Console.WriteLine($"[BrawlLobby] Start souls {member.Name}: no {hero} to reset");
 	}
 
 	/// <summary>
@@ -102,14 +115,24 @@ internal sealed class MatchStarter(LobbyState state)
 		if (Server.IsChangingLevel || !GameRules.IsValid || GameRules.GameState != EGameState.GameInProgress
 			|| player.IsBot || state.GetMember(player.Slot) is not { } member)
 			return;
+		if (member.WantsPlace)
+		{
+			Chat.PrintToChat(player, $"[Lobby] {LobbyState.ReturnsSoon}");
+			return;
+		}
 		// Someone whose hero was taken over still has a team, but nothing to play.
 		if (player.TeamNum is 2 or 3 && player.GetHeroPawn() is { IsValid: true })
 		{
 			Chat.PrintToChat(player, "[Lobby] Only spectators can join mid-match.");
 			return;
 		}
-		if (string.IsNullOrWhiteSpace(heroQuery) && state.FreePlace(team) is { } free && TryTakeOver(player, member, free))
+		var free = state.FreePlace(team);
+		var left = free == null ? null : FindLeft(free.SteamId, player.Slot);
+		if (string.IsNullOrWhiteSpace(heroQuery) && free != null && left != null)
+		{
+			TryTakeOver(player, member, free, left);
 			return;
+		}
 		Heroes? hero = string.IsNullOrWhiteSpace(heroQuery) ? member.Hero :
 			heroQuery.Equals("random", StringComparison.OrdinalIgnoreCase) ? LobbyHeroes.RandomHero(Random.Shared).Hero :
 			LobbyHeroes.Find(heroQuery)?.Hero;
@@ -118,7 +141,14 @@ internal sealed class MatchStarter(LobbyState state)
 			InviteSpectator(player);
 			return;
 		}
-		if (!state.TryLateJoin(player.Slot, team, hero.Value, out string message))
+		bool joined = state.TryLateJoin(player.Slot, team, hero.Value, out string message);
+		if (!joined && free != null && left == null && !member.IsAssigned)
+		{
+			// The leaver has nothing on the map, for example because they never loaded in, so a new hero fits.
+			state.DropPlace(free);
+			joined = state.TryLateJoin(player.Slot, team, hero.Value, out message);
+		}
+		if (!joined)
 		{
 			Chat.PrintToChat(player, $"[Lobby] {message}");
 			return;
@@ -136,24 +166,25 @@ internal sealed class MatchStarter(LobbyState state)
 		: Players.GetAllControllers().FirstOrDefault(c => c.IsValid && c.Slot != except && c.PlayerSteamId == steamId
 			&& !Players.IsConnected(c.Slot) && c.GetHeroPawn() is { IsValid: true });
 
-	private bool TryTakeOver(CCitadelPlayerController player, LobbyMember member, LobbyMember away) =>
-		TryTakeOver(player, member, away, FindLeft(away.SteamId, player.Slot));
-
-	/// <summary>Returns false when the player should join with a new hero instead.</summary>
-	internal bool TryTakeOver(CCitadelPlayerController player, LobbyMember member, LobbyMember away, CCitadelPlayerController? from)
+	/// <summary>Drops someone whose place in a Free For All ran out. Their hero would otherwise share a team with the next player.</summary>
+	public void Retire(LobbyMember away)
 	{
-		if (from is not { } left)
+		if (FindLeft(away.SteamId, except: -1) is { } left)
 		{
-			// Nothing is on the map, for example because they never loaded in. The row is free for a new hero.
-			state.DropPlace(away);
-			return false;
+			Console.WriteLine($"[BrawlLobby] Removed the hero of {away.Name} in slot={left.Slot}");
+			left.RemoveWithPawns();
 		}
-		if (!state.TryTakePlace(player.Slot, away, out string message) || !player.TakeOverHero(left))
+		state.DropPlace(away);
+	}
+
+	internal bool TryTakeOver(CCitadelPlayerController player, LobbyMember member, LobbyMember away, CCitadelPlayerController left)
+	{
+		// The leaver loses their place only after the engine moved the hero.
+		if (!state.CanTakePlace(player.Slot, away, out string message) || !player.TakeOverHero(left)
+			|| !state.TryTakePlace(player.Slot, away, out message))
 		{
-			Chat.PrintToChat(player, "[Lobby] The hero could not be taken over.");
-			if (member.IsAssigned)
-				state.TryJoinTeam(player.Slot, LobbyTeam.Spectator, -1, out _);
-			return true;
+			Chat.PrintToChat(player, $"[Lobby] The hero could not be taken over. {message}");
+			return false;
 		}
 		OwnerChanged?.Invoke(away.SteamId, member.SteamId);
 		if (player.GetHeroPawn() is { IsValid: true } pawn)

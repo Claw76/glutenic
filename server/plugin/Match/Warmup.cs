@@ -1,5 +1,8 @@
 using DeadworksManaged.Api;
 
+/// <summary>The hero and team that a slot fights with in the warmup.</summary>
+internal sealed record SavedFighter(uint Pawn, int Team);
+
 /// <summary>
 /// Lets everyone with a team and a hero fight while the others still choose. The engine really plays a
 /// match with Normal rules, but its clock stands still and nothing on the map fights for a side.
@@ -13,8 +16,7 @@ internal sealed class Warmup(LobbyState state)
 	private const int Souls = 50_000;
 	private const int RefillBelow = 10_000;
 
-	/// <summary>The hero and team that each slot fights with.</summary>
-	private readonly Dictionary<int, (uint Pawn, int Team)> _fighters = [];
+	private readonly Dictionary<int, SavedFighter> _fighters = [];
 	private readonly Dictionary<int, float> _repairAt = [];
 	private readonly HashSet<int> _watching = [];
 	private bool _shopOpen;
@@ -30,10 +32,14 @@ internal sealed class Warmup(LobbyState state)
 		GameRules.ChangeGameState(EGameState.GameInProgress);
 	}
 
-	/// <summary>The engine started the round, or a hot reload continues one.</summary>
-	public void Started()
+	public Dictionary<int, SavedFighter> Save() => new(_fighters);
+
+	/// <summary>The engine started the round, or a hot reload continues one with the same fighters.</summary>
+	public void Started(Dictionary<int, SavedFighter>? fighters = null)
 	{
 		Forget();
+		foreach (var (slot, fighter) in fighters ?? [])
+			_fighters[slot] = fighter;
 		_shopOpen = true;
 		EngineSettings.SetBool(PurchaseAnywhere, true);
 		SoloTeams.RemoveObjectives();
@@ -77,6 +83,9 @@ internal sealed class Warmup(LobbyState state)
 				Watch(controller);
 			else if (member is { IsReady: true, Hero: { } hero })
 				Fight(controller, member, hero);
+			// Someone who gave up their team or hero. The game's hero picker needs the old hero for now.
+			else if (_fighters.ContainsKey(member.Slot) && !member.HeroBeforePicker.HasValue)
+				Watch(controller);
 		}
 	}
 
@@ -114,7 +123,7 @@ internal sealed class Warmup(LobbyState state)
 			return;
 		}
 		// A hero that the lobby created or moved to another team only fights and shops normally after a respawn.
-		var fighter = (pawn.EntityHandle, team);
+		var fighter = new SavedFighter(pawn.EntityHandle, team);
 		if (_fighters.GetValueOrDefault(member.Slot) != fighter)
 		{
 			_fighters[member.Slot] = fighter;

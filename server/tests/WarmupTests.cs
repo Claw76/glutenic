@@ -13,7 +13,10 @@ internal static class WarmupTests
 		TestReservedPlace();
 		TestTakeOver();
 		TestAloneFreesThePlace();
+		TestReturningPlayer();
 		TestPlacesAcrossMaps();
+		TestSameRowTwice();
+		TestFailedMapChange();
 		TestDropOutAgain();
 		TestWarmupRules();
 		TestPendingStart();
@@ -118,8 +121,73 @@ internal static class WarmupTests
 		state.RemoveMember(1);
 		Assert(!state.TryLateJoin(8, LobbyTeam.Amber, Heroes.Haze, out _), "Reserved in Free For All too");
 		_now += LobbyState.PlaceMs;
-		Assert(state.FreePlace(LobbyTeam.Amber) == null && state.TakeExpiredPlaces().Count == 0
-			&& state.TryLateJoin(8, LobbyTeam.Amber, Heroes.Haze, out _), "Then someone else can join with a new hero");
+		var expired = state.TakeExpiredPlaces();
+		Assert(expired.Single().Name == "P1" && state.FreePlace(LobbyTeam.Amber) == null, "Nobody takes the hero over, so it must go");
+		state.DropPlace(expired[0]);
+		Assert(state.TryLateJoin(8, LobbyTeam.Amber, Heroes.Haze, out _), "Then someone else can join with a new hero");
+	}
+
+	private static void TestReturningPlayer()
+	{
+		var state = FullMatch(MatchTarget.Midtown);
+		state.RemoveMember(3);
+		state.RemoveMember(0);
+		state.RemoveMember(5);
+		_now += LobbyState.PlaceMs;
+		var free = state.FreePlace(LobbyTeam.Amber)!;
+		var back = state.AddOrUpdateMember(3, 103, "P3", false, 0);
+		Assert(!state.TryLateJoin(3, LobbyTeam.Sapphire, Heroes.Atlas, out string message) && message == LobbyState.ReturnsSoon
+			&& !state.TryTakePlace(3, free, out _) && back.WantsPlace, "Someone who returns cannot switch heroes or teams");
+
+		state.TryTakePlace(8, free, out _);
+		state.RemoveMember(8);
+		_now += LobbyState.PlaceMs;
+		state.DropPlace(state.FreePlace(LobbyTeam.Amber)!);
+		Assert(state.GetTeamSlots(LobbyTeam.Amber).Count(m => m == null) >= 1 && state.TryRestoreSide(back, 2) && back.TeamRow == 3,
+			"They get their own row, not the first free one");
+
+		// Loading takes time, and the place must not run out meanwhile.
+		state = FullMatch();
+		state.RemoveMember(1);
+		_now += LobbyState.PlaceMs - 1;
+		state.KeepWhileLoading(101);
+		_now += LobbyState.PlaceMs - 1;
+		Assert(state.TakeExpiredPlaces().Count == 0, "Kept while loading");
+		_now += 1;
+		Assert(state.TakeExpiredPlaces().Count == 1, "But not forever");
+		state.KeepWhileLoading(101);
+		Assert(state.FreePlace(LobbyTeam.Amber) != null, "An offered place stays on offer");
+		Assert(!state.CanTakePlace(9, state.FreePlace(LobbyTeam.Amber)!, out _) && state.CanTakePlace(8, state.FreePlace(LobbyTeam.Amber)!, out _)
+			&& state.FreePlace(LobbyTeam.Amber)?.Name == "P1" && !state.GetMember(8)!.IsAssigned, "Asking changes nothing");
+	}
+
+	/// <summary>Two people left from the same row of an open lobby.</summary>
+	private static void TestSameRowTwice()
+	{
+		var state = New(MatchTarget.Brawl);
+		Seat(state, 9, LobbyTeam.Sapphire);
+		Seat(state, 0, LobbyTeam.Amber);
+		state.RemoveMember(0);
+		Seat(state, 1, LobbyTeam.Amber);
+		state.RemoveMember(1);
+		state.TryTransition(LobbyEvent.BeginStarting, out _);
+		Assert(state.GetTeamSlots(LobbyTeam.Amber).OfType<LobbyMember>().Select(m => m.Name).Order().SequenceEqual(["P0", "P1"]), "Each has a row of their own");
+	}
+
+	private static void TestFailedMapChange()
+	{
+		var state = New(MatchTarget.Brawl);
+		state.BeginMap();
+		state.WarmupRunning = true;
+		Seat(state, 0, LobbyTeam.Amber);
+		Seat(state, 1, LobbyTeam.Sapphire, bot: true);
+		state.BeginPendingStart("P0");
+		state.SaveRoster();
+		Assert(!state.TryToggleRule("cc"), "Locked while the map loads");
+		state.MapChangeFailed();
+		Assert(state.Pending == null && state.TryToggleRule("cc") && state is { WarmupRunning: true, WarmupMap: true }, "The lobby and warmup go on");
+		state.TryTransition(LobbyEvent.BeginStarting, out _);
+		Assert(state.GetTeamSlots(LobbyTeam.Amber).Count(m => m != null) == 1, "Nobody counts as away");
 	}
 
 	private static void TestPlacesAcrossMaps()
@@ -134,7 +202,9 @@ internal static class WarmupTests
 			state.RemoveMember(1);
 			Assert(state.GetTeamSlots(LobbyTeam.Amber)[1] == null, "An open lobby shows the row as free");
 			_now += inTime ? 1000 : LobbyState.PlaceMs;
+			var heroes = state.HeroesInUse().ToList();
 			ChangeMap(state);
+			Assert(heroes.Count == 1 && state.HeroesInUse().SequenceEqual(heroes), "The next map loads the heroes of players who reconnect");
 			Seat(state, 7, LobbyTeam.Amber);
 			Assert(state.AddOrUpdateMember(4, 0, "P2", true, 0) is { Team: LobbyTeam.Sapphire, Hero: Heroes.Haze }, "Bots get their places back");
 			state.AddOrUpdateMember(3, 100, "P0", false, 0);
@@ -146,6 +216,13 @@ internal static class WarmupTests
 
 	private static void TestDropOutAgain()
 	{
+		var bots = New(MatchTarget.Brawl);
+		Seat(bots, 1, LobbyTeam.Sapphire, bot: true);
+		Seat(bots, 2, LobbyTeam.Spectator, null, bot: true);
+		bots.BeginPendingStart("P0");
+		ChangeMap(bots);
+		Assert(bots.MissingPlayers().SequenceEqual(["P1"]) && bots.AddOrUpdateMember(5, 0, "P2", true, 0).Team == LobbyTeam.Spectator, "Bots keep watching too");
+
 		var state = FullMatch();
 		state.RemoveMember(1);
 		state.AddOrUpdateMember(1, 101, "P1", false, 0);
@@ -242,6 +319,16 @@ internal static class WarmupTests
 		Assert(after.GetMember(2) is { WantsPlace: true, PreviousTeam: LobbyTeam.Amber }, "So does a return in progress");
 		_now += LobbyState.PlaceMs;
 		Assert(after.FreePlace(LobbyTeam.Amber)?.Name == "P1", "With the same end");
+		Assert(after.TakeExpiredPlaces().Count == 1, "Announced");
+		state = after;
+		Assert(Reload().TakeExpiredPlaces().Count == 0, "And not again after a reload");
+
+		var vote = new ForfeitVote();
+		vote.Vote(1, [1, 2, 3], 5);
+		var saved = HotReload.Decode(HotReload.Encode(new SavedSession { ForfeitVotes = vote.Save(), Fighters = { [4] = new SavedFighter(77, 2) } }));
+		vote = new ForfeitVote();
+		vote.Restore(saved.ForfeitVotes);
+		Assert(vote.Vote(2, [1, 2, 3], 6) == 2 && saved.Fighters[4] == new SavedFighter(77, 2), "Votes and warmup fighters survive");
 
 		state = New();
 		state.BeginMap();

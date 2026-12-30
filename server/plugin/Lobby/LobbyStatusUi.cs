@@ -15,6 +15,8 @@ internal sealed class LobbyStatusUi
 
 	/// <summary>What each slot sees now, so an unchanged line is not sent again.</summary>
 	private readonly Dictionary<int, string> _shown = [];
+	private long _countdownEnd;
+	private float _countdownSeconds;
 
 	public void Show(int slot, string? text)
 	{
@@ -29,17 +31,31 @@ internal sealed class LobbyStatusUi
 		}
 	}
 
-	/// <summary>The player's game moves the bar by itself, so it stays smooth when the server is busy.</summary>
-	public void ShowCountdown(IEnumerable<int> slots, float seconds, DeadworksManaged.Api.ITimer timer)
+	public void StartCountdown(float seconds)
 	{
-		var to = slots.Where(UI.HasClientBootstrap).ToList();
+		HideAll();
+		(_countdownSeconds, _countdownEnd) = (seconds, Environment.TickCount64 + (long)(seconds * 1000));
+	}
+
+	/// <summary>
+	/// Shows the bar to everyone who does not have it yet. After a map load, a player's UI is often ready only
+	/// when the countdown already runs. Their game moves the bar by itself, so it stays smooth when the server is busy.
+	/// </summary>
+	public void SyncCountdown(IEnumerable<int> slots, DeadworksManaged.Api.ITimer timer)
+	{
+		const float delay = 0.3f;
+		float seconds = (_countdownEnd - Environment.TickCount64) / 1000f;
+		if (seconds < 2 * delay)
+			return;
+		var to = slots.Where(s => _shown.GetValueOrDefault(s) != "" && UI.HasClientBootstrap(s)).ToList();
+		if (to.Count == 0)
+			return;
 		foreach (int slot in to)
 		{
-			UI.Panel(PanelId).BuildLayout(RecipientFilter.Single(slot), BuildCountdown());
+			UI.Panel(PanelId).BuildLayout(RecipientFilter.Single(slot), BuildCountdown(1 - seconds / _countdownSeconds));
 			_shown[slot] = "";
 		}
-		// The empty bar must be on the screen first, or there is nothing to animate from.
-		const float delay = 0.3f;
+		// The bar must be on the screen first, or there is nothing to animate from.
 		timer.Once(((int)(delay * 1000)).Milliseconds(), () =>
 		{
 			foreach (int slot in to.Where(s => _shown.GetValueOrDefault(s) == ""))
@@ -56,6 +72,7 @@ internal sealed class LobbyStatusUi
 
 	public void HideAll()
 	{
+		_countdownEnd = 0;
 		foreach (int slot in _shown.Keys.ToList())
 			Hide(slot);
 	}
@@ -64,11 +81,11 @@ internal sealed class LobbyStatusUi
 
 	internal static UINode BuildLine(string text) => UI.Vertical("statusBox").Css(BoxStyle).Add(UI.Label("statusLine", text).Css(TextStyle));
 
-	internal static UINode BuildCountdown() => UI.Vertical("statusBox").Css(BoxStyle).Css("width: 340px")
+	internal static UINode BuildCountdown(float done = 0) => UI.Vertical("statusBox").Css(BoxStyle).Css("width: 340px")
 		.Add(
 			UI.Label("statusLine", "Match starting").Css(TextStyle),
 			UI.Container("startBar").Css("width: 100%; height: 6px; margin-top: 8px; background-color: #FFFFFF22; border-radius: 3px")
-				.Add(UI.Container(BarId).Css("width: 0%; height: 100%; background-color: #E8C55A; border-radius: 3px")));
+				.Add(UI.Container(BarId).Css(FormattableString.Invariant($"width: {100 * Math.Clamp(done, 0, 1):0}%; height: 100%; background-color: #E8C55A; border-radius: 3px"))));
 
 	/// <summary>The line for someone whose lobby is hidden, or null when there is nothing to say.</summary>
 	internal static string? Describe(LobbyState state, bool viewerIsHost)

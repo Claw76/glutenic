@@ -29,6 +29,8 @@ public sealed class LobbyController
 	private IHandle? _postGameReturn;
 	private IHandle? _countdown;
 	private ITimer? _timer;
+	/// <summary>A map load was asked for and no new map has started yet.</summary>
+	private bool _loading;
 
 	public LobbyController(ServerOptions options)
 	{
@@ -44,6 +46,7 @@ public sealed class LobbyController
 	}
 
 	internal LobbySettingsCommands Settings { get; }
+	internal MatchStarter Starter => _starter;
 
 	internal EmptyMatchWait EmptyMatch { get; } = new();
 
@@ -65,6 +68,8 @@ public sealed class LobbyController
 		session.Lobby = _state.Save();
 		session.OpenLobbies = [.. _ui.OpenSlots];
 		session.EmptyMatchDeadline = EmptyMatch.Deadline;
+		session.ForfeitVotes = _forfeit.Save();
+		session.Fighters = _warmup.Save();
 	}
 
 	internal void OnLoad(bool isReload, ITimer timer, SavedSession? saved)
@@ -128,6 +133,7 @@ public sealed class LobbyController
 	{
 		_state.Restore(saved.Lobby);
 		EmptyMatch.Restore(saved.EmptyMatchDeadline);
+		_forfeit.Restore(saved.ForfeitVotes);
 		foreach (var member in _state.Members.ToList())
 		{
 			if (!Players.IsConnected(member.Slot))
@@ -140,7 +146,7 @@ public sealed class LobbyController
 		if (_state.Phase == LobbyPhase.PostGame)
 			SchedulePostGameReturn(timer);
 		if (_state.WarmupRunning)
-			_warmup.Started();
+			_warmup.Started(saved.Fighters);
 	}
 
 	public void OnUnload()
@@ -165,6 +171,7 @@ public sealed class LobbyController
 		if (!_enabled)
 			return;
 
+		_loading = false;
 		EmptyMatch.Cancel();
 		_countdown?.Cancel();
 		_warmup.Stop();
@@ -185,9 +192,8 @@ public sealed class LobbyController
 		if (!_enabled)
 			return;
 
-		foreach (var member in _state.GetAssignedMembers())
-			if (member.Hero is { } hero)
-				Precache.AddHero(hero);
+		foreach (var hero in _state.HeroesInUse())
+			Precache.AddHero(hero);
 	}
 
 	public bool OnGameStateChanging(EGameState currentState, EGameState newState)
@@ -245,7 +251,7 @@ public sealed class LobbyController
 				_forfeit.Clear();
 				GameRules.SetGameStartTime(GlobalVars.CurTime);
 				SyncTrooperSpawning();
-				_starter.EnsurePickedHeroesApplied();
+				_starter.EnsurePickedHeroesApplied(timer);
 				Chat.PrintToChatAll("[Lobby] Type /end anytime to end the match and return everyone to the Custom Match lobby.");
 				return true;
 
@@ -261,8 +267,9 @@ public sealed class LobbyController
 	}
 
 	/// <summary>Runs before the player enters the game. Bots skip it.</summary>
-	public void OnClientConnect()
+	public void OnClientConnect(ulong steamId)
 	{
+		_state.KeepWhileLoading(steamId);
 		if (EmptyMatch.PlayerConnecting(Environment.TickCount64))
 			ReloadLobby("Nobody returned in time");
 	}
@@ -355,8 +362,12 @@ public sealed class LobbyController
 			ReloadLobby("Nobody returned in time");
 		if (Server.IsChangingLevel)
 			return;
+		if (_loading)
+			RecoverFromFailedLoad();
 		if (_state.Phase == LobbyPhase.InMatch)
 			PollPlaces();
+		if (_state.Phase == LobbyPhase.Starting)
+			SyncCountdown();
 		if (_state.Phase != LobbyPhase.Lobby)
 			return;
 
@@ -426,7 +437,15 @@ public sealed class LobbyController
 	private void PollPlaces()
 	{
 		foreach (var away in _state.TakeExpiredPlaces())
-			Chat.PrintToChatAll($"[Lobby] {away.Name} did not return. A spectator can take over their {away.Hero?.ToDisplayName() ?? "hero"} with /{away.Team.ToString().ToLowerInvariant()}.");
+		{
+			if (_state.Settings.EveryoneAlone)
+			{
+				Chat.PrintToChatAll($"[Lobby] {away.Name} did not return. A spectator can join in their place.");
+				_starter.Retire(away);
+			}
+			else
+				Chat.PrintToChatAll($"[Lobby] {away.Name} did not return. A spectator can take over their {away.Hero?.ToDisplayName() ?? "hero"} with /{away.Team.ToString().ToLowerInvariant()}.");
+		}
 		foreach (var member in _state.Members.Where(m => m.WantsPlace).ToList())
 		{
 			if (!Players.IsConnected(member.Slot) || Players.FromSlot(member.Slot) is not { } player)
@@ -455,9 +474,28 @@ public sealed class LobbyController
 			_state.CancelPendingStart();
 			Chat.PrintToChatAll($"[Lobby] The match did not start: {reason}");
 			Console.WriteLine($"[BrawlLobby] Pending start cancelled: {reason}");
-			foreach (var member in _state.Members.Where(m => m is { IsBot: false, HasBootstrap: true }).ToList())
-				OpenLobbyForSlot(member.Slot);
+			ReopenLobbies();
 		}
+	}
+
+	private void ReopenLobbies()
+	{
+		foreach (var member in _state.Members.Where(m => m is { IsBot: false, HasBootstrap: true }).ToList())
+			OpenLobbyForSlot(member.Slot);
+	}
+
+	/// <summary>The old map keeps running when the engine cannot load the new one.</summary>
+	private void RecoverFromFailedLoad()
+	{
+		_loading = false;
+		_state.MapChangeFailed();
+		Console.WriteLine($"[BrawlLobby] The map did not load (phase={_state.Phase})");
+		Chat.PrintToChatAll($"[Lobby] The server could not load {_state.Settings.Target.MapName}. The host can try again with {(_state.Phase == LobbyPhase.Lobby ? "/start" : "/rematch")}.");
+		if (_state.Phase != LobbyPhase.Lobby)
+			return;
+		if (_state.WarmupRunning)
+			_warmup.Started();
+		ReopenLobbies();
 	}
 
 	private void SyncStatus()
@@ -472,8 +510,14 @@ public sealed class LobbyController
 
 	private void ShowCountdown()
 	{
+		_status.StartCountdown(LobbyLifecycle.MatchStartCountdownSeconds);
+		SyncCountdown();
+	}
+
+	private void SyncCountdown()
+	{
 		if (_timer != null)
-			_status.ShowCountdown(_state.Members.Where(m => !m.IsBot).Select(m => m.Slot), LobbyLifecycle.MatchStartCountdownSeconds, _timer);
+			_status.SyncCountdown(_state.Members.Where(m => !m.IsBot).Select(m => m.Slot), _timer);
 	}
 
 	private void CloseForFighters()
@@ -756,6 +800,7 @@ public sealed class LobbyController
 		EngineSettings.ResetHostTimescale();
 		_ui.CloseAll();
 		_status.HideAll();
+		_loading = true;
 		Server.ChangeLevel(map);
 	}
 

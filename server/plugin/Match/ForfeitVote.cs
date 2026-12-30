@@ -7,6 +7,15 @@ public sealed class ForfeitVote
 
 	public void Clear() => _votes.Clear();
 
+	public Dictionary<ulong, long> Save() => new(_votes);
+
+	public void Restore(Dictionary<ulong, long> votes)
+	{
+		_votes.Clear();
+		foreach (var (voter, at) in votes)
+			_votes[voter] = at;
+	}
+
 	public static int Needed(int teammates) => teammates / 2 + 1;
 
 	/// <summary>Records a vote and returns how many of this team's connected players agree now.</summary>
