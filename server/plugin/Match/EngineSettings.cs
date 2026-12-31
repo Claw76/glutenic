@@ -59,7 +59,7 @@ internal static class EngineSettings
 		}
 	}
 
-	private static void SetBool(string name, bool enabled) => Try(name, cvar =>
+	public static void SetBool(string name, bool enabled) => Try(name, cvar =>
 	{
 		if (cvar.GetBool() == enabled)
 			return;

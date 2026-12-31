@@ -8,6 +8,7 @@
   <ItemGroup>
     <Reference Include="../../../.local/sdk/*.dll" Private="false" />
     <Compile Include="../../plugin/Match/MatchEngine.cs" />
+    <Compile Include="../../plugin/Match/StreetBrawlLeftovers.cs" />
     <Compile Include="../../plugin/Match/MatchSettings.cs" />
     <Compile Include="../../plugin/Lobby/LobbyLifecycle.cs" />
     <Compile Include="../../plugin/Modes/Lootboxes/LootboxCatalog.cs" />

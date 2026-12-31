@@ -35,7 +35,8 @@ internal static class FreeForAllTests
 
 	private static void TestLobby()
 	{
-		var lobby = new LobbyState();
+		long now = 0;
+		var lobby = new LobbyState { Now = () => now };
 		Assert(lobby.TryEnableFreeForAll(7, out string message) && message.Contains("First to 7 kills")
 			&& lobby.Settings == new MatchSettings(MatchTarget.Midtown, FreeForAll: new(7)), "Switches Street Brawl to Midtown");
 		Assert(!lobby.TryEnableFreeForAll(0, out string low) && low.Contains("between 1 and 99") && lobby.Settings.FreeForAll!.KillLimit == 7,
@@ -66,12 +67,14 @@ internal static class FreeForAllTests
 		Assert(!back.IsAssigned && lobby.TryRestoreSide(back, SoloTeams.For(3)) && back.Team == LobbyTeam.Sapphire, "Returns to the same side");
 		var stranger = lobby.AddOrUpdateMember(5, 105, "C", false, 0);
 		Assert(lobby.TryRestoreSide(stranger, 3) && stranger.Team == LobbyTeam.Sapphire, "Normal teams stay as they are");
+		now += LobbyState.PlaceMs; // Places from before are free again.
 		for (int slot = 6; slot < 10; slot++)
 		{
 			lobby.AddOrUpdateMember(slot, 100 + (ulong)slot, "D", false, 0);
 			lobby.TryJoinTeam(slot, LobbyTeam.Sapphire, -1, out _);
 		}
 		lobby.RemoveMember(4);
+		now += LobbyState.PlaceMs;
 		lobby.AddOrUpdateMember(10, 110, "E", false, 0);
 		lobby.TryJoinTeam(10, LobbyTeam.Sapphire, -1, out _);
 		back = lobby.AddOrUpdateMember(4, 100, "A", false, 0);

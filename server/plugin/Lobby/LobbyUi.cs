@@ -17,7 +17,6 @@ public sealed class LobbyUi
 	public const string EvRandomizeTeams = "randomize";
 	public const string EvShuffleWithin = "shuffle";
 	public const string EvStartMatch = "start";
-	public const string EvReloadMap = "reload_map";
 	public const string EvHideUi = "hide";
 	public const string EvCycleVariant = "cycle_variant";
 	public const string EvVariantPreset = "variant_preset";
@@ -191,6 +190,7 @@ public sealed class LobbyUi
 
 		AddLootboxSettings(sidebar, state, viewerIsAdmin);
 		sidebar.Add(RuleRow("cc", "CC protection (4s / 8s)", state.CcProtection, viewerIsAdmin));
+		sidebar.Add(RuleRow("warmup", "Warmup before the match", state.Warmup, viewerIsAdmin));
 		sidebar.Add(RuleRow("christmas", "Christmas Broker", state.ChristmasBroker, viewerIsAdmin));
 		if (state.Settings.UsesDraft && (state.AmberVariant == TeamItemVariant.Vanilla ||
 			state.SapphireVariant == TeamItemVariant.Vanilla))
@@ -349,7 +349,7 @@ public sealed class LobbyUi
 				BuildMayhemSection(state, viewer, viewerIsAdmin),
 				controlsRow,
 				BuildSpectatorsSection(state.GetSpectators()),
-				BuildFooter(state, viewerIsHost));
+				BuildFooter(state, viewerIsHost, viewer?.IsReady == true));
 	}
 
 	private static UINode BuildTeamColumn(LobbyState state, LobbyTeam team, string title, string headerBg, int viewerSlot)
@@ -510,7 +510,7 @@ public sealed class LobbyUi
 		return UI.Vertical("specSection").Css("width: 100%").Add(SectionBar("Spectators"), row);
 	}
 
-	private static UINode BuildFooter(LobbyState state, bool viewerIsHost)
+	private static UINode BuildFooter(LobbyState state, bool viewerIsHost, bool viewerIsReady)
 	{
 		bool canStart = state.CanStartMatch(out string status);
 		string statusColor = canStart ? "#A6E3A1" : Cream;
@@ -518,19 +518,12 @@ public sealed class LobbyUi
 			UI.Button(id, label, clickEvent)
 				.Css($"padding: 10px 28px; border-radius: 3px; background-color: {background}; border: 1px solid {border}")
 				.Text($"font-size: 14px; font-weight: bold; letter-spacing: 1px; color: {color}");
-		UINode primary;
-		if (state.NeedsReload)
-		{
-			status = $"Map/rules changed — click Reload Map to load {state.Settings.Title} on {state.Settings.Target.MapName}.";
-			statusColor = "#88BDFF";
-			primary = Primary("btnReloadMap", "RELOAD MAP", EvReloadMap, "#2E5B9A", "#88BDFF", Cream)
-				.Hover("background-color: #3B70BA").Press("background-color: #4B84D4");
-		}
-		else
-			primary = canStart
-				? Primary("btnStartMatch", "START MATCH", EvStartMatch, "#B88E1A", "#FFE28A", "#100F0C")
-					.Hover("background-color: #D9AC26").Press("background-color: #F2C94C")
-				: Primary("btnStartMatch", "START MATCH", EvStartMatch, "#2A2B29", "#FFFFFF22", "#807E77");
+		if (canStart && state.NeedsReload)
+			status += $" {state.Settings.Target.MapName} reloads at the start.";
+		UINode primary = canStart
+			? Primary("btnStartMatch", "START MATCH", EvStartMatch, "#B88E1A", "#FFE28A", "#100F0C")
+				.Hover("background-color: #D9AC26").Press("background-color: #F2C94C")
+			: Primary("btnStartMatch", "START MATCH", EvStartMatch, "#2A2B29", "#FFFFFF22", "#807E77");
 
 		if (!viewerIsHost)
 			primary = UI.Label("hostText", "Waiting for the lobby host")
@@ -538,7 +531,7 @@ public sealed class LobbyUi
 
 		return UI.Horizontal("footer").Css("width: 100%; margin-top: 18px")
 			.Add(
-				UI.Button("btnHideUi", "HIDE UI (/lobby)", EvHideUi)
+				UI.Button("btnHideUi", state.WarmupRunning && !viewerIsReady ? "WATCH (/lobby)" : state.WarmupRunning ? "FIGHT (/lobby)" : "HIDE UI (/lobby)", EvHideUi)
 					.Css("padding: 8px 14px; background-color: #141614; border: 1px solid #FFFFFF2A; border-radius: 3px")
 					.Hover("background-color: #262926").Text($"font-size: 11px; letter-spacing: 1px; color: {Muted}"),
 				UI.Label("sourceText", "Source code: /source")

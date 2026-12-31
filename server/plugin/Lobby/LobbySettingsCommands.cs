@@ -47,7 +47,7 @@ internal sealed class LobbySettingsCommands(LobbyState state, Func<Caller, bool>
 	private string WithReloadHint(string message)
 	{
 		EngineSettings.SyncLoadedMatch(state);
-		return state.NeedsReload ? message + " Use /rematch to reload." : message;
+		return state.NeedsReload ? message + " It loads when the match starts." : message;
 	}
 
 	// ─── Mode and map ──────────────────────────────────────────────────────
@@ -165,11 +165,14 @@ internal sealed class LobbySettingsCommands(LobbyState state, Func<Caller, bool>
 		{
 			"cc" => ("CC protection", state.CcProtection),
 			"christmas" => ("Christmas Broker", state.ChristmasBroker),
+			"warmup" => ("Warmup before the match", state.Warmup),
 			_ => ("Vanilla 5% corrupted items", state.RareCorruption),
 		};
 		if (key == "christmas")
 			MatchEngine.SetChristmasBroker(enabled);
 		message = $"{rule}: {(enabled ? "ON" : "OFF")}";
+		if (key == "warmup" && enabled != (state.WarmupMap || state.WarmupRunning))
+			message += " (after the next map load, or now with /rematch)";
 		return true;
 	});
 

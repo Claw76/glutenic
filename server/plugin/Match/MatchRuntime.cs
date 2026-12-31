@@ -25,7 +25,7 @@ internal sealed class MatchRuntime : IDisposable
 	public MatchRuntime(LobbyState lobby, ServerOptions options, SavedMatch? saved = null)
 	{
 		_lobby = lobby;
-		_target = saved == null ? lobby.Settings.Target : MatchTarget.Find(saved.Map, saved.Rules);
+		_target = saved == null ? lobby.LoadTarget : MatchTarget.Find(saved.Map, saved.Rules);
 		_selectRules = options.SelectRules;
 		if (_target.Rules == MatchRules.StreetBrawl)
 			_draft = new StreetBrawlDraft(lobby, options.VariantsEnabled);
@@ -109,7 +109,8 @@ internal sealed class MatchRuntime : IDisposable
 	public void OnGameStateChanged(EGameState newState)
 	{
 		SyncMayhem();
-		if (newState == EGameState.GameInProgress)
+		// The warmup also enters this state, but has no match.
+		if (newState == EGameState.GameInProgress && !_lobby.WarmupRunning)
 		{
 			BindShop();
 			BindBattleRoyale();
@@ -163,6 +164,9 @@ internal sealed class MatchRuntime : IDisposable
 		else
 			_lootboxes.HandleCommand(caller, args);
 	}
+
+	/// <summary>Someone took over a leaver's hero, along with everything they own.</summary>
+	public void MoveOwner(ulong from, ulong to) => _lootboxes?.MoveOwner(from, to);
 
 	public void OnPlayerDeath(GameEvent evt) => _freeForAll?.OnPlayerDeath(evt);
 

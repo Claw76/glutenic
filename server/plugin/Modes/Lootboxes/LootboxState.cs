@@ -74,6 +74,12 @@ public sealed class LootboxLedger(LootboxSettings? settings = null)
 		return state;
 	}
 
+	public void Move(ulong from, ulong to)
+	{
+		if (_players.Remove(from, out var state))
+			_players[to] = state;
+	}
+
 	public PendingOffer? Offer(ulong playerId) => _players.GetValueOrDefault(playerId)?.Offer;
 
 	public IReadOnlyList<ResaleEntry> AcceptedItems(ulong playerId) =>

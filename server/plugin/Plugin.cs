@@ -14,6 +14,7 @@ public sealed partial class Plugin : DeadworksPluginBase
 	public Plugin()
 	{
 		_lobby = new LobbyController(_options);
+		_lobby.OwnerChanged += (from, to) => _match?.MoveOwner(from, to);
 	}
 
 	public override void OnLoad(bool isReload)

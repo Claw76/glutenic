@@ -81,7 +81,9 @@ internal sealed class FreeForAllRuntime
 	{
 		// A late joiner's hero is checked against the lobby side first.
 		var players = _lobby.GetAssignedMembers().Where(m => !m.JoinPending && Players.IsConnected(m.Slot)).ToList();
-		var present = players.Select(m => SoloTeams.PlayerKey(m.SteamId, m.Slot)).ToHashSet();
+		// Also those who can still return, because their hero keeps its team.
+		var present = _lobby.GetTeamSlots(LobbyTeam.Amber).Concat(_lobby.GetTeamSlots(LobbyTeam.Sapphire)).OfType<LobbyMember>()
+			.Select(m => SoloTeams.PlayerKey(m.SteamId, m.Slot)).ToHashSet();
 		foreach (var member in players)
 		{
 			if (Players.FromSlot(member.Slot) is not { IsValid: true } controller || controller.GetHeroPawn() is not { IsValid: true } pawn)

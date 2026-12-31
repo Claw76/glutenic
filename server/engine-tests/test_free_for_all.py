@@ -22,6 +22,7 @@ EXPECTED = [
 def verify(name: str) -> None:
     expect(name, "status", r"6 bots.*(?s:.*)PreGameWait", timeout=60)
     console(name, "dw_lootboxes", "on")
+    console(name, "dw_warmup")  # Off: test_warmup.py covers it.
     console(name, "dw_mayhem", "on")
     console(name, "dw_ffa", "3")
     expect(name, "dw_probe_seat", "seated=5 mode=Free For All ready=True")

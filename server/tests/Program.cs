@@ -10,3 +10,4 @@ LobbyTests.RunAll();
 LootboxTests.RunAll();
 BattleRoyaleTests.Run();
 FreeForAllTests.Run();
+WarmupTests.Run();

@@ -37,6 +37,13 @@ public sealed class LobbyMember
 	internal bool JoinPending { get; set; }
 	/// <summary>The side this player had before they left.</summary>
 	internal LobbyTeam PreviousTeam { get; set; }
+	/// <summary>Until when nobody else can have the place of this player, who left.</summary>
+	internal long PlaceUntil { get; set; }
+	internal bool PlaceAnnounced { get; set; }
+	/// <summary>Came back during a match to a place that is still theirs, but does not play yet.</summary>
+	internal bool WantsPlace { get; set; }
+	internal int ReturnRow { get; set; } = -1;
+	internal long ReturnAt { get; set; }
 	internal Dictionary<string, double> MayhemOverrides { get; } = [];
 	internal string MayhemTarget { get; set; } = "all";
 
@@ -82,12 +89,17 @@ public sealed partial class LobbyState
 
 	public bool TryToggleRule(string key)
 	{
-		if (Phase != LobbyPhase.Lobby)
+		if (Phase != LobbyPhase.Lobby || Pending != null)
 			return false;
 		if (key == "cc")
 			CcProtection = !CcProtection;
 		else if (key == "christmas")
 			ChristmasBroker = !ChristmasBroker;
+		else if (key == "warmup")
+		{
+			Warmup = !Warmup;
+			AllowWarmup();
+		}
 		else if (key == "rare" && Settings.UsesDraft &&
 			(AmberVariant == TeamItemVariant.Vanilla || SapphireVariant == TeamItemVariant.Vanilla))
 			RareCorruption = !RareCorruption;
@@ -107,7 +119,8 @@ public sealed partial class LobbyState
 	/// </summary>
 	public IReadOnlyList<string> MapsInUse => LoadedMap is { } map && map != Settings.Target.Map
 		? [map, Settings.Target.Map] : [Settings.Target.Map];
-	public bool NeedsReload => LoadedMap != null && Settings.Target.RequiresReload(LoadedMap, LoadedRules);
+	/// <summary>Whether the match needs a new map load. After a warmup it always does.</summary>
+	public bool NeedsReload => WarmupRunning || LoadedMap != null && Settings.Target.RequiresReload(LoadedMap, LoadedRules);
 
 	public void SetLoadedMatch(string? map, MatchRules? rules)
 	{
@@ -151,8 +164,9 @@ public sealed partial class LobbyState
 
 	private bool CanEdit(out string message)
 	{
-		message = Phase == LobbyPhase.Lobby ? "" : "Match settings are locked.";
-		return Phase == LobbyPhase.Lobby;
+		bool open = Phase == LobbyPhase.Lobby && Pending == null;
+		message = open ? "" : "Match settings are locked.";
+		return open;
 	}
 
 	private string? StartBlocker(MatchSettings settings) => settings.Target == MatchTarget.Harbor && !IsHarborAvailable
@@ -222,7 +236,7 @@ public sealed partial class LobbyState
 	private bool CanEditVariants(out string message)
 	{
 		message = "Item variants can only be changed in a Street Brawl lobby.";
-		return Phase == LobbyPhase.Lobby && Settings.UsesDraft;
+		return Phase == LobbyPhase.Lobby && Pending == null && Settings.UsesDraft;
 	}
 
 	public bool MayhemEnabled => Settings.Mayhem is not null;
@@ -363,9 +377,12 @@ public sealed partial class LobbyState
 		error = next == null ? $"Invalid lobby transition {Phase} --{evt}-->" : "";
 		if (next is not { } phase)
 			return false;
-		// A new match forgets everyone from before it.
 		if (Phase == LobbyPhase.Lobby && phase != LobbyPhase.Lobby)
-			_returning.Clear();
+		{
+			ReseatReserved();
+			Pending = null;
+			WarmupMap = WarmupRunning = false;
+		}
 		Phase = phase;
 		if (Phase == LobbyPhase.InMatch && !_members.Values.Any(IsChosenHost))
 			_chosenHost = 0;
@@ -378,13 +395,18 @@ public sealed partial class LobbyState
 	{
 		foreach (var member in Members)
 			if (!member.IsBot && member.SteamId != 0)
+			{
 				_returning[member.SteamId] = member;
+				member.PlaceUntil = Now() + PlaceMs;
+			}
+		_botPlaces.Clear();
+		_botPlaces.AddRange(GetAssignedMembers().Concat(GetSpectators()).Where(m => m.IsBot));
 		if (!_members.Values.Any(IsChosenHost))
 			_chosenHost = 0;
-		// Someone who already left keeps overrides and seniority, but no place.
+		// Someone who left too long ago keeps overrides and seniority, but no place.
 		foreach (var away in _returning.Values)
-			if (GetMember(away.Slot) != away)
-				(away.Team, away.TeamRow, away.Hero) = (LobbyTeam.Unassigned, -1, null);
+			if (GetMember(away.Slot) != away && !IsReserved(away))
+				Vacate(away);
 	}
 
 	public void ClearAll(bool keepRoster = false)
@@ -393,6 +415,7 @@ public sealed partial class LobbyState
 		if (keepRoster)
 			return;
 		_returning.Clear();
+		_botPlaces.Clear();
 		_chosenHost = 0;
 	}
 
@@ -430,12 +453,16 @@ public sealed partial class LobbyState
 			// During a match the engine decides the team.
 			if (Phase == LobbyPhase.Lobby)
 				TryJoinTeam(slot, saved.Team, saved.TeamRow < MaxTeamSize ? saved.TeamRow : -1, out _);
+			else
+				(member.WantsPlace, member.ReturnRow) = (saved.IsAssigned, saved.TeamRow);
 			member.PreviousTeam = saved.Team;
 			member.Hero = saved.Hero;
 			member.ConnectedAtTicks = saved.ConnectedAtTicks;
 			foreach (var entry in saved.MayhemOverrides)
 				member.MayhemOverrides.Add(entry.Key, entry.Value);
 		}
+		else if (isBot)
+			SeatReturningBot(member);
 		return member;
 	}
 
@@ -444,8 +471,13 @@ public sealed partial class LobbyState
 	{
 		if (!_members.Remove(slot, out var member))
 			return false;
-		if (Phase != LobbyPhase.Lobby && !member.IsBot && member.SteamId != 0)
+		if (!member.IsBot && member.SteamId != 0)
+		{
+			if (member is { WantsPlace: true, IsAssigned: false })
+				TryKeepPlace(member);
 			_returning[member.SteamId] = member;
+			(member.PlaceUntil, member.PlaceAnnounced) = (Now() + PlaceMs, false);
+		}
 		if (!mapChange && IsChosenHost(member))
 			_chosenHost = 0;
 		foreach (var viewer in Members)
@@ -463,16 +495,17 @@ public sealed partial class LobbyState
 		if (Settings.FreeForAll != null && member.PreviousTeam is LobbyTeam.Amber or LobbyTeam.Sapphire)
 		{
 			var previous = member.PreviousTeam;
-			return TryJoinTeam(member.Slot, previous, -1, out _)
+			return TryJoinTeam(member.Slot, previous, RowFor(member, previous), out _)
 				|| TryJoinTeam(member.Slot, previous == LobbyTeam.Amber ? LobbyTeam.Sapphire : LobbyTeam.Amber, -1, out _);
 		}
 		if (combatTeam < SoloTeams.First)
-			return TryJoinTeam(member.Slot, (LobbyTeam)combatTeam, -1, out _);
+			return TryJoinTeam(member.Slot, (LobbyTeam)combatTeam, RowFor(member, (LobbyTeam)combatTeam), out _);
 		var side = member.PreviousTeam == LobbyTeam.Sapphire ? LobbyTeam.Sapphire : LobbyTeam.Amber;
-		return TryJoinTeam(member.Slot, side, -1, out _)
+		return TryJoinTeam(member.Slot, side, RowFor(member, side), out _)
 			|| TryJoinTeam(member.Slot, side == LobbyTeam.Amber ? LobbyTeam.Sapphire : LobbyTeam.Amber, -1, out _);
 	}
 
+	public const string ReturnsSoon = "Your place is still yours. You get your hero back in a moment.";
 	public const string NoLateJoin = "Nobody can join a running Battle Royale.";
 
 	public bool TryLateJoin(int slot, LobbyTeam team, Heroes hero, out string message)
@@ -481,13 +514,24 @@ public sealed partial class LobbyState
 		if (Phase != LobbyPhase.InMatch || team is not (LobbyTeam.Amber or LobbyTeam.Sapphire)
 			|| GetMember(slot) is not { IsAssigned: false, IsBot: false } member || !LobbyHeroes.IsPlayable(hero))
 			return false;
+		if (member.WantsPlace)
+		{
+			message = ReturnsSoon;
+			return false;
+		}
 		if (Settings.BattleRoyale != null)
 		{
 			message = NoLateJoin;
 			return false;
 		}
-		if (!TryJoinTeam(slot, team, -1, out message))
+		if (!TryJoinTeam(slot, team, RowFor(member, team), out message))
+		{
+			if (DescribeReserved(team) is { } reserved)
+				message += " " + reserved;
+			else if (FreePlace(team) is { } free)
+				message = $"{TeamDisplayName(team)} is full. Use /{team.ToString().ToLowerInvariant()} without a hero to take over {free.Name}'s {free.Hero?.ToDisplayName()}.";
 			return false;
+		}
 		member.Hero = hero;
 		member.HeroBeforePicker = null;
 		return true;
@@ -498,12 +542,22 @@ public sealed partial class LobbyState
 		&& GetMember(slot) is { IsBot: false }
 		&& !_members.Values.Any(m => m.Slot != slot && !m.IsBot);
 
-	public LobbyMember?[] GetTeamSlots(LobbyTeam team)
+	public LobbyMember?[] GetTeamSlots(LobbyTeam team) => GetTeamSlots(team, null);
+
+	/// <param name="viewer">Someone who may use the row that waits for them.</param>
+	private LobbyMember?[] GetTeamSlots(LobbyTeam team, LobbyMember? viewer)
 	{
 		var rows = new LobbyMember?[MaxTeamSize];
 		foreach (var member in _members.Values)
 			if (member.IsAssigned && member.Team == team)
 				rows[member.TeamRow] = member;
+		foreach (var away in _returning.Values)
+			if (away.Team == team && HoldsRow(away) && away.TeamRow < rows.Length)
+				rows[away.TeamRow] ??= away;
+		foreach (var back in _members.Values)
+			if (back is { WantsPlace: true, IsAssigned: false } && back != viewer && back.PreviousTeam == team
+				&& back.ReturnRow >= 0 && back.ReturnRow < rows.Length)
+				rows[back.ReturnRow] ??= back;
 		return rows;
 	}
 
@@ -540,7 +594,7 @@ public sealed partial class LobbyState
 			return true;
 		}
 
-		var slots = GetTeamSlots(team);
+		var slots = GetTeamSlots(team, member);
 		bool preferredFree = preferredRow >= 0 && slots[preferredRow] == null;
 		if (member.Team == team)
 		{

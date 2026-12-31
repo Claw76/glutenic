@@ -10,6 +10,7 @@
     <Compile Include="../../plugin/Modes/StreetBrawl/CorruptedContent.cs" />
     <Compile Include="../../plugin/Match/ItemData.cs" />
     <Compile Include="../../plugin/Match/MatchEngine.cs" />
+    <Compile Include="../../plugin/Match/StreetBrawlLeftovers.cs" />
     <Compile Include="../../plugin/Match/MatchSettings.cs" />
     <Compile Include="../../plugin/Lobby/LobbyLifecycle.cs" />
   </ItemGroup>

@@ -70,7 +70,7 @@ internal static class SoloTeams
 	private static readonly HashSet<string> Objectives = new(StringComparer.OrdinalIgnoreCase)
 	{
 		"npc_trooper", "npc_trooper_boss", "npc_boss_tier1", "npc_boss_tier2", "npc_boss_tier3", "npc_boss_tier3core",
-		"npc_barrack_boss", "npc_base_defense_sentry", "npc_midboss",
+		"npc_barrack_boss", "npc_base_defense_sentry", "npc_super_neutral",
 	};
 
 	public static bool IsObjective(string? designerName) => designerName != null && Objectives.Contains(designerName);

@@ -86,6 +86,11 @@ description = "Check in isolated offline servers how long a match waits for its 
 depends = ["sdk"]
 run = "python3 -B server/engine-tests/test_empty_match.py"
 
+[tasks.test-warmup]
+description = "Play lobby, warmup, match start, takeover, late join and /ff with bots in an isolated offline server"
+depends = ["sdk"]
+run = "python3 -B server/engine-tests/test_warmup.py"
+
 [tasks.stage-harbor]
 description = "Verify, extract (without running installers) and stage pinned dl_harbor.vpk"
 run = "python3 scripts/stage_harbor.py"
